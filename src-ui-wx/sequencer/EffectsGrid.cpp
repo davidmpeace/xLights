@@ -1863,6 +1863,17 @@ void EffectsGrid::mouseMoved(wxMouseEvent& event) {
         return;
     }
 
+    // a pan whose button came up elsewhere ends here, and the mouse isn't kept with nothing going on
+    if (m_wheel_down && !event.MiddleIsDown()) {
+        m_wheel_down = false;
+        static const wxCursor s_default(wxCURSOR_DEFAULT);
+        SetCursor(s_default);
+    }
+    if (HasCapture() && !event.LeftIsDown() && !event.MiddleIsDown() && !m_wheel_down && !mDragging && !mResizing &&
+        !mEffectMoveDragging && !mInlineDragging) {
+        ReleaseMouse();
+    }
+
     int rowIndex = GetRow(event.GetY());
     bool out_of_bounds = rowIndex < 0 || (rowIndex >= (int)mSequenceElements->GetVisibleRowInformationSize());
 
@@ -1958,7 +1969,9 @@ void adjustMS(int timeMS, int& min, int& max) {
 
 void EffectsGrid::mouseLeftWindow(wxMouseEvent& event) {
     UpdateMousePosition(-1);
-    m_wheel_down = false;
+    if (!HasCapture()) {
+        m_wheel_down = false; // a pan holding the mouse carries on outside the window
+    }
 }
 
 void EffectsGrid::mouseMiddleDown(wxMouseEvent& event) {
@@ -1978,7 +1991,7 @@ void EffectsGrid::mouseMiddleDown(wxMouseEvent& event) {
 }
 
 void EffectsGrid::mouseMiddleUp(wxMouseEvent& event) {
-    if (m_wheel_down && HasCapture()) {
+    if (m_wheel_down && HasCapture() && !mDragging && !mResizing && !mEffectMoveDragging && !mInlineDragging) {
         ReleaseMouse();
     }
     if (m_wheel_down) {
@@ -2446,7 +2459,9 @@ void EffectsGrid::mouseDown(wxMouseEvent& event) {
             }
             mEffectLayer = mSequenceElements->GetVisibleEffectLayer(row);
             mResizeEffectIndex = effectIndex;
-            CaptureMouse();
+            if (!HasCapture()) {
+                CaptureMouse();
+            }
             Draw();
         } else if (mResizingMode != EFFECT_RESIZE_NO) {
             if (selectedEffect != nullptr) {
@@ -2458,7 +2473,9 @@ void EffectsGrid::mouseDown(wxMouseEvent& event) {
                 mResizeEffectIndex = effectIndex;
                 mDragEndX = event.GetX();
                 mDragEndY = event.GetY();
-                CaptureMouse();
+                if (!HasCapture()) {
+                    CaptureMouse();
+                }
                 Draw();
             }
         } else {
@@ -2501,7 +2518,9 @@ void EffectsGrid::mouseDown(wxMouseEvent& event) {
                     mAdditiveDragBaseSelection.clear();
                     EstablishSelectionRectangle();
                 }
-                CaptureMouse();
+                if (!HasCapture()) {
+                    CaptureMouse();
+                }
                 Draw();
             }
         }
@@ -4287,7 +4306,8 @@ void EffectsGrid::mouseReleased(wxMouseEvent& event) {
             mDragThresholdExceeded = false;
             mDragAddToSelection = false;
             mAdditiveDragBaseSelection.clear();
-            if ((mDragStartX == event.GetX() && mDragStartY == event.GetY()) || (mSequenceElements->GetNumberOfActiveTimingEffects() > 0)) {
+            if ((mDragStartX == event.GetX() && mDragStartY == event.GetY()) ||
+                (mSequenceElements->GetNumberOfActiveTimingEffects() > 0 && mRangeStartCol >= 0)) {
                 checkForEmptyCell = true;
             }
         } else if (!event.ControlDown()) {
@@ -7511,7 +7531,8 @@ void EffectsGrid::UpdateSelectionRectangle() {
         mRangeEndRow = mSequenceElements->GetRowInformationSize() - 1;
     }
 
-    if (mSequenceElements->GetNumberOfActiveTimingEffects() > 0) {
+    // by timing cells, when the drag started in one of the active timing track's marks; otherwise by time
+    if (mSequenceElements->GetNumberOfActiveTimingEffects() > 0 && mRangeStartCol >= 0) {
         EffectLayer* tel = mSequenceElements->GetVisibleEffectLayer(mSequenceElements->GetSelectedTimingRow());
         if (tel != nullptr) {
             int time = mTimeline->GetAbsoluteTimeMSfromPosition(mDragEndX);
@@ -8455,7 +8476,7 @@ void EffectsGrid::Draw() {
                 DrawSelectedCells(ctx);
             }
         }
-        if (mDragging && !has_timing_effects) {
+        if (mDragging && (!has_timing_effects || mRangeStartCol < 0)) {
             int offset = mDragStartScrollPx - mSequenceElements->GetModelScrollPixels();
             xlVertexAccumulator* va = ctx->createVertexAccumulator();
             va->AddRectAsDashedLines(mTimeline->GetPositionFromTimeMS(mDragStartTimeMS), mDragStartY + offset, mDragEndX, mDragEndY, translateToBacking(8));
