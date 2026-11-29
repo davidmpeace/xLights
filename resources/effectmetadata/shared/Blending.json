@@ -59,7 +59,7 @@
             "controlType": "custom",
             "fullWidth": true,
             "default": "",
-            "description": "Custom row: Canvas checkbox + 'Layers ...' button. When Canvas is enabled and a layer range is available the button becomes usable and opens the LayerSelectDialog; the selected layer list is persisted as T_LayersSelected by the subclass."
+            "description": "Custom row: Canvas checkbox + 'Layers ...' button, and on the right a 'Fountain:' choice (Both / Pumps Only / Lights Only, serialized as T_CHOICE_FountainChannels, omitted when Both) shown only when the effect's row has both fountain pumps and fountain lights. When Canvas is enabled and a layer range is available the button becomes usable and opens the LayerSelectDialog; the selected layer list is persisted as T_LayersSelected by the subclass."
         },
         {
             "id": "In_Transition_Header",

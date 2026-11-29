@@ -20,6 +20,7 @@
 
 #include "DmxFountain.h"
 #include "DmxPresetAbility.h"
+#include "../ModelGroup.h"
 #include "../ModelManager.h"
 #include "../PWMOutput.h"
 #include "../SubModel.h"
@@ -109,6 +110,43 @@ DmxFountain::DmxFountain(const ModelManager& manager) :
 }
 
 DmxFountain::~DmxFountain() {
+}
+
+bool DmxFountain::HasPumpsAndLights(const Model* m) {
+    if (m == nullptr) {
+        return false;
+    }
+    // only a fountain, part of one, or a group with one in it can (and a big pixel group shouldn't be scanned)
+    auto fountainish = [](const Model* x) {
+        const SubModel* sm = dynamic_cast<const SubModel*>(x);
+        return dynamic_cast<const DmxFountain*>(sm != nullptr ? sm->GetParent() : x) != nullptr;
+    };
+    bool candidate = fountainish(m);
+    if (const ModelGroup* g = dynamic_cast<const ModelGroup*>(m); g != nullptr && !candidate) {
+        for (const Model* x : g->GetFlatModels(true, true)) {
+            if (fountainish(x)) {
+                candidate = true;
+                break;
+            }
+        }
+    }
+    if (!candidate) {
+        return false;
+    }
+    std::vector<NodeBaseClassPtr> nodes;
+    int w = 0, h = 0;
+    m->InitRenderBufferNodes("Default", "2D", "None", nodes, w, h, 0);
+    bool pumps = false, lights = false;
+    for (const auto& n : nodes) {
+        const DmxFountain* f = n != nullptr ? dynamic_cast<const DmxFountain*>(n->model) : nullptr;
+        const int kind = f != nullptr ? f->ChannelKind(*n) : 0;
+        pumps = pumps || kind == 1;
+        lights = lights || kind == 2;
+        if (pumps && lights) {
+            return true;
+        }
+    }
+    return false;
 }
 
 const std::vector<std::string>& DmxFountain::ArrangementLabels() {

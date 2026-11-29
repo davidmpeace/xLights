@@ -242,7 +242,27 @@ These scale pumps and lights alike:
 - **Hue / saturation adjustments** don't move a grey pump level (grey stays grey). They do change the
   lights.
 
-### 3.2 Layers
+### 3.2 Fountain Channels (any effect)
+
+On a row that has **both** fountain pumps and fountain lights (the whole fountain, `Perimeter`, `Center`, a pair
+submodel, a group of them…), the Layer Blending panel shows **Fountain:** to the right of Canvas:
+
+| Choice | Setting | What the effect drives |
+|---|---|---|
+| Both (default) | *(not saved)* | Every channel, as usual |
+| Pumps Only | `T_CHOICE_FountainChannels=Pumps Only` | Only the pump channels |
+| Lights Only | `T_CHOICE_FountainChannels=Lights Only` | Only the light channels |
+
+- The channels it doesn't drive are **transparent for that layer**, so the layers below show there (or they're off).
+  With this, one row can carry a water effect on one layer and a colour effect on another, without submodels.
+- It works per channel at blend time, so it works with every buffer style, including Per Preview where a pump
+  and its light share a cell.
+- On a row without both kinds the choice is hidden and any saved value is ignored.
+- **Pumps Only still uses min(r,g,b):** a saturated colour still gives no water, so use white or grey effects for
+  the pumps.
+- A layer using it is blended on the CPU instead of the GPU (a fountain row has few channels).
+
+### 3.3 Layers
 
 Layers mix normally. The top layer (layer 1) is applied over the ones below.
 
@@ -274,10 +294,11 @@ One effect drives **pump levels and light colours from a single value curve**:
 | `E_CHOICE_Fountains_Direction` | `Forward`, `Reverse`, `Forward Bounce`, `Reverse Bounce` | `Forward` | Chase order |
 | `E_SLIDER_Fountains_PumpOffset` | 0–64 | 0 | The chase starts this many units along (wraps) |
 | `E_SLIDER_Fountains_Overlap` | 0–95 | 0 | Chase: how much each turn overlaps the next (%) |
+| `E_CHOICE_Fountains_GapHold` | `Do not hold`, `Hold Pump Only`, `Hold Lights Only`, `Hold Both` | `Do not hold` | Chase: what a unit does between its turns (§4.3) |
 
 In the panel:
 
-- Direction, Pump Offset and Overlap are disabled when Type = All.
+- Direction, Pump Offset, Overlap and Gap Hold are disabled when Type = All.
 - **Curves** is an "Edit Curves..." button. The curve is **always active**, and its dialog opens in colour
   mode (§7.1).
 - **Reset**, beside it, puts the curve back to its default: flat at 0%, no colour keys, wrap off. It asks
@@ -338,7 +359,16 @@ Let `D` be the effect's duration, `C` = Cycles, `position` = 0→1 through the e
   - The first pass starts clean: no turns are left over from before the effect. At high overlap the pattern
     therefore "fills in" over the first pass.
   - A turn still running at the effect's end is cut off.
-- **Outside its turns,** a unit's pump is 0 and its light is black.
+- **Between its turns (the gap),** what a unit does depends on **Gap Hold**:
+  - **Do not hold** (default): its pump is 0 and its light is black.
+  - **Hold Pump Only:** the pump stays at the level its last turn ended on (the curve at x = 1); the light goes
+    black.
+  - **Hold Lights Only:** the light stays in the colour its last turn ended on; the pump goes to 0.
+  - **Hold Both:** both stay as the last turn ended.
+  - Before a unit's first turn in the effect there's nothing to hold, so it's off and dark until that turn starts.
+  - A held value only changes when the unit's next turn starts, so the curve's start (x = 0) and end (x = 1)
+    decide whether there's a jump there. To make a held colour flow into the next turn, end and start the
+    colour keys on the same colour.
 - **Several turns at once:** if a unit has more than one turn running (bounces, or very high overlap with few
   pumps), the most recent one wins.
 - **Speed:** one pass = one lap of the order per Cycle, so **Cycles sets the twirl speed**. For a bounce, one
@@ -367,7 +397,7 @@ colour wins and the pump then gets min(r,g,b) of that colour. A blue light, for 
 ### 4.5 The effect bar in the sequencer grid (`DrawEffectBackground`)
 
 It shows **the first unit's** timeline only (for Chase, pump 1's turns), looped by Cycles exactly like the
-render. The chase timing uses the row's unit count (taken from the row's Default buffer).
+render, including what Gap Hold holds between its turns. The chase timing uses the row's unit count (taken from the row's Default buffer).
 
 - **With colour keys, on a row that has lights:** the colour gradient over time.
   - If the row also has pumps, a **black line with a white edge** shows the pump level (bottom = 0%,
@@ -538,6 +568,7 @@ E_CHOICE_Fountains_Type=Chase,E_CHOICE_Fountains_Direction=Forward,E_SLIDER_Foun
 | `T_CHOICE_In_Transition_Type` / `T_CHOICE_Out_Transition_Type` | `Fade`, `Wipe`, … | Transition type |
 | `T_CHOICE_LayerMethod` | `Normal`, `Max`, `Additive`, … | How this layer mixes with the ones below |
 | `C_SLIDER_Brightness` | `100` | Brightness %; scales pump levels too |
+| `T_CHOICE_FountainChannels` | `Pumps Only`, `Lights Only` | The fountain channels this effect drives (§3.2); omitted for Both |
 
 ---
 

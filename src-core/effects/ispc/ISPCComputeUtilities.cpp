@@ -301,6 +301,19 @@ void ISPCComputeUtilities::blendLayers(PixelBufferClass *pixelBuffer, int effect
         }
     }
     
+    // a fountain layer kept off some channels: those are transparent for it
+    for (int l = validLayers.size() - 1; l >= 0; --l) {
+        if (validLayers[l] && !pixelBuffer->layers[l]->channelExclude.empty()) {
+            const auto& exclude = pixelBuffer->layers[l]->channelExclude;
+            uint32_t* colours = (uint32_t*)&pixelBuffer->layers[l]->buffer.blendBuffer[0];
+            for (int n = start; n < end && n < (int)exclude.size(); ++n) {
+                if (exclude[n]) {
+                    colours[n] = 0;
+                }
+            }
+        }
+    }
+
     // now all the pixels are loaded and adjusted, now start the blending
     bool first = true;
     for (int l = validLayers.size() - 1; l >= 0; --l) {

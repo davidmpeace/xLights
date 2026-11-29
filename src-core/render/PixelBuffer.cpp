@@ -16,6 +16,7 @@
 #include "ValueCurveConsts.h"
 #include "UtilClasses.h"
 #include "models/ModelGroup.h"
+#include "models/DMX/DmxFountain.h"
 #include "models/ModelManager.h"
 #include "models/SingleLineModel.h"
 #include <log.h>
@@ -1964,6 +1965,7 @@ static const std::string X_Effect_RenderDisabled("Effect_RenderDisabled");
 
 static const std::string CHECKBOX_OverlayBkg("CHECKBOX_OverlayBkg");
 static const std::string CHOICE_BufferStyle("CHOICE_BufferStyle");
+static const std::string CHOICE_FountainChannels("CHOICE_FountainChannels");
 static const std::string SPINCTRL_BufferStagger("SPINCTRL_BufferStagger");
 static const std::string CHOICE_PerPreviewCamera("CHOICE_PerPreviewCamera");
 static const std::string CHOICE_BufferTransform("CHOICE_BufferTransform");
@@ -2406,6 +2408,29 @@ void PixelBufferClass::SetLayerSettings(int layer, const SettingsMap& settingsMa
         } else {
             inf->modelBuffers = nullptr;
             inf->perModelMap.clear();
+        }
+    }
+
+    // a row with both fountain pumps and lights: the channels the layer is kept off
+    inf->channelExclude.clear();
+    const std::string& fountainChannels = settingsMap.Get(CHOICE_FountainChannels, STR_EMPTY);
+    if (fountainChannels == "Pumps Only" || fountainChannels == "Lights Only") {
+        const int keep = fountainChannels == "Pumps Only" ? 1 : 2; // DmxFountain::ChannelKind
+        std::vector<uint8_t> exclude(inf->buffer.Nodes.size(), 0);
+        bool pumps = false, lights = false, any = false;
+        for (size_t n = 0; n < inf->buffer.Nodes.size(); ++n) {
+            const NodeBaseClass* node = inf->buffer.Nodes[n].get();
+            const DmxFountain* f = node != nullptr ? dynamic_cast<const DmxFountain*>(node->model) : nullptr;
+            const int kind = f != nullptr ? f->ChannelKind(*node) : 0;
+            pumps = pumps || kind == 1;
+            lights = lights || kind == 2;
+            if (kind != 0 && kind != keep) {
+                exclude[n] = 1;
+                any = true;
+            }
+        }
+        if (pumps && lights && any) {
+            inf->channelExclude = std::move(exclude);
         }
     }
 }
@@ -3362,7 +3387,12 @@ void PixelBufferClass::CalcOutput(int EffectPeriod, const std::vector<bool>& val
     // XL_NO_GPU_BLEND=1 forces the ISPC layer-blend path (Metal effects still
     // run) — determinism diagnostic to isolate the GPU blend chain.
     static const bool noGpuBlend = (getenv("XL_NO_GPU_BLEND") != nullptr);
-    if (noGpuBlend || !GPURenderUtils::BlendLayers(this, EffectPeriod, validLayers, saveLayer, saveToPixels)) {
+    // a layer kept off some fountain channels blends on the CPU, which clears them (a fountain's few channels)
+    bool channelFiltered = false;
+    for (int ii = 0; ii < numLayers && !channelFiltered; ++ii) {
+        channelFiltered = validLayers[ii] && !layers[ii]->channelExclude.empty();
+    }
+    if (noGpuBlend || channelFiltered || !GPURenderUtils::BlendLayers(this, EffectPeriod, validLayers, saveLayer, saveToPixels)) {
         for (int ii = (numLayers - 1); ii >= 0; --ii) {
             if (!validLayers[ii]) {
                 continue;

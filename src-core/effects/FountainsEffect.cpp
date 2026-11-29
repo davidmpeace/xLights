@@ -44,6 +44,9 @@ struct Pattern {
     float cycles = 1.0f;
     int pumpOffset = 0;
     float overlap = 0.0f;
+    // a chase: whether a pump / light keeps the end of its last turn until its next, instead of going off
+    bool holdPump = false;
+    bool holdLights = false;
 
     Pattern(const SettingsMap& s, const std::string& prefix) {
         // "Sequential" (saved before Chase took it over) is a chase with no overlap
@@ -53,7 +56,16 @@ struct Pattern {
         cycles = std::max(0.0f, s.GetFloat(prefix + "TEXTCTRL_Fountains_Cycles", 1.0f));
         pumpOffset = std::max(0, s.GetInt(prefix + "SLIDER_Fountains_PumpOffset", 0));
         overlap = type == "Sequential" ? 0.0f : std::clamp(s.GetInt(prefix + "SLIDER_Fountains_Overlap", 0), 0, 95) / 100.0f;
+        const std::string hold = s.Get(prefix + "CHOICE_Fountains_GapHold", "Do not hold");
+        holdPump = hold == "Hold Pump Only" || hold == "Hold Both";
+        holdLights = hold == "Hold Lights Only" || hold == "Hold Both";
     }
+};
+
+// Where a unit is in the curve (0-1) for its pump's level and for its light's colour, or -1 for off / dark.
+struct UnitTime {
+    float level = -1.0f;
+    float colour = -1.0f;
 };
 
 // The order the units take their turn in.
@@ -76,19 +88,21 @@ std::vector<int> TurnOrder(int units, const std::string& direction) {
     return order;
 }
 
-// Where each of `units` units is in the curve (0-1) at `position` through the effect, or -1 when it isn't its turn.
-std::vector<float> UnitTimes(const Pattern& p, int units, float position) {
+// Where each of `units` units is in the curve at `position` through the effect: during its turn, how far through it;
+// between its turns, the end of the last one where the pattern holds it, otherwise off.
+std::vector<UnitTime> UnitTimes(const Pattern& p, int units, float position) {
     // how far through the current pass (All); the very end of the effect is the end of the last pass, not a restart
     auto loop = [](float t) {
         const float u = t - std::floor(t);
         return (u == 0.0f && t > 0.0f) ? 1.0f : u;
     };
-    std::vector<float> local(std::max(0, units), -1.0f);
+    std::vector<UnitTime> local(std::max(0, units));
     if (units <= 0) {
         return local;
     }
     if (!p.chase) {
-        std::fill(local.begin(), local.end(), loop(position * p.cycles));
+        const float x = loop(position * p.cycles);
+        std::fill(local.begin(), local.end(), UnitTime{ x, x });
         return local;
     }
     const std::vector<int> order = TurnOrder(units, p.direction);
@@ -116,7 +130,12 @@ std::vector<float> UnitTimes(const Pattern& p, int units, float position) {
         }
         latest[unit] = start;
         const float l = (t - start) / len;
-        local[unit] = l < 1.0f ? l : -1.0f;
+        if (l < 1.0f) {
+            local[unit] = UnitTime{ l, l };
+        } else {
+            // the turn is over: the gap until the next one (none before a unit's first turn)
+            local[unit] = UnitTime{ p.holdPump ? 1.0f : -1.0f, p.holdLights ? 1.0f : -1.0f };
+        }
     }
     return local;
 }
@@ -281,21 +300,23 @@ void FountainsEffect::Render(Effect* effect, const SettingsMap& settings, Render
     if (unitCount == 0) {
         return;
     }
-    const std::vector<float> local = UnitTimes(pattern, unitCount, buffer.GetEffectTimeIntervalPosition());
+    const std::vector<UnitTime> local = UnitTimes(pattern, unitCount, buffer.GetEffectTimeIntervalPosition());
 
+    // off (not its turn, and not held): pump off, light dark
     std::vector<xlColor> pumpColour(unitCount, xlBLACK);
     std::vector<xlColor> lightColour(unitCount, xlBLACK);
     for (int u = 0; u < unitCount; ++u) {
-        if (local[u] < 0.0f) {
-            continue; // not its turn: pump off, light dark
+        if (local[u].level >= 0.0f) {
+            float level = flatLevel;
+            if (hasCurve) {
+                level = vc.GetOutputValueAt(local[u].level, buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
+            }
+            const uint8_t l = (uint8_t)std::lround(std::clamp(level, 0.0f, 100.0f) * 2.55f);
+            pumpColour[u] = xlColor(l, l, l);
         }
-        float level = flatLevel;
-        if (hasCurve) {
-            level = vc.GetOutputValueAt(local[u], buffer.GetStartTimeMS(), buffer.GetEndTimeMS());
-            lightColour[u] = vc.GetColorAt(local[u]);
+        if (local[u].colour >= 0.0f && hasCurve) {
+            lightColour[u] = vc.GetColorAt(local[u].colour);
         }
-        const uint8_t l = (uint8_t)std::lround(std::clamp(level, 0.0f, 100.0f) * 2.55f);
-        pumpColour[u] = xlColor(l, l, l);
     }
 
     // pumps first, then lights: where a pump and a light share a cell (Per Preview) the light's colour is kept
@@ -333,8 +354,9 @@ int FountainsEffect::DrawEffectBackground(const Effect* e, int x1, int y1, int x
     const int columns = std::clamp(width, 1, 400);
     const long startMS = e->GetStartTimeMS();
     const long endMS = e->GetEndTimeMS();
-    // the first pump at `p` through the effect: where it is in the curve, or -1 when it is off
-    auto timeAt = [&](float p) { return UnitTimes(pattern, units, p)[0]; };
+    // the first pump at `p` through the effect: where its level and its light's colour are in the curve, or -1 for off
+    auto timeAt = [&](float p) { return UnitTimes(pattern, units, p)[0].level; };
+    auto colourTimeAt = [&](float p) { return UnitTimes(pattern, units, p)[0].colour; };
     auto levelAt = [&](float t) {
         if (t < 0.0f) {
             return 0.0f;
@@ -365,12 +387,12 @@ int FountainsEffect::DrawEffectBackground(const Effect* e, int x1, int y1, int x
         for (int i = 0; i < columns; ++i) {
             const float xa = x1 + (float)width * i / columns;
             const float xb = x1 + (float)width * (i + 1) / columns;
-            const float t = timeAt((i + 0.5f) / columns);
-            xlColor c = t >= 0.0f ? vc.GetColorAt(t) : xlBLACK;
+            const float ct = colourTimeAt((i + 0.5f) / columns);
+            xlColor c = ct >= 0.0f ? vc.GetColorAt(ct) : xlBLACK;
             if (colorMask != nullptr) {
                 c.ApplyMask(colorMask);
             }
-            const float top = ramps && !hasPumps ? y2 - levelAt(t) * (y2 - y1) : (float)y1;
+            const float top = ramps && !hasPumps ? y2 - levelAt(ct) * (y2 - y1) : (float)y1; // a lights-only row: as lit as the colour
             quad(xa, top, xb, top, (float)y2, c);
         }
         if (!levels.empty()) {

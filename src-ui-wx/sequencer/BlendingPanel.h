@@ -17,6 +17,7 @@
 #include <vector>
 
 class Model;
+class wxStaticText;
 class wxButton;
 class wxCheckBox;
 class wxSizer;
@@ -52,6 +53,8 @@ public:
     wxString GetBlendingString();
 
     void SetDefaultControls(const Model* model, bool optionbased = false);
+    // The selected effect's row: Fountain Channels shows only when it has both fountain pumps and lights.
+    void SetEffectModel(const Model* model);
     void ValidateWindow() override;
 
     // Referenced from tabSequencer.cpp — keep as a public member pointer so
@@ -94,6 +97,9 @@ private:
     BulkEditChoice* _layerMethodChoice = nullptr;
     wxButton* _aboutLayersButton = nullptr;
     wxButton* _layersButton = nullptr;
+
+    wxStaticText* _fountainChannelsLabel = nullptr;
+    BulkEditChoice* _fountainChannelsChoice = nullptr;
 
     BulkEditChoice* _inTypeChoice = nullptr;
     BulkEditComboBox* _fadeinCombo = nullptr;

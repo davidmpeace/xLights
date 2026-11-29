@@ -3071,6 +3071,7 @@ void xLightsFrame::SetEffectControls(const std::string &modelName, const std::st
     if (setDefaults) {
         ResetPanelDefaultSettings(effectName, model, false);
     }
+    blendingPanel->SetEffectModel(model);
 
     EffectsPanel1->SetEffectPanelStatus(model, effectName, startTimeMs, endTimeMs);
     SetEffectControls(settings);

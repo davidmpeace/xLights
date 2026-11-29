@@ -72,6 +72,20 @@
             "min": 0,
             "max": 95,
             "description": "How much of a pump's turn the next pump's turn overlaps. 0% is one pump at a time."
+        },
+        {
+            "id": "Fountains_GapHold",
+            "label": "Gap Hold",
+            "type": "enum",
+            "controlType": "choice",
+            "options": [
+                "Do not hold",
+                "Hold Pump Only",
+                "Hold Lights Only",
+                "Hold Both"
+            ],
+            "default": "Do not hold",
+            "description": "Chase: between a pump's turns, keep its pump at the level and/or its light in the colour its last turn ended on, instead of going off and dark."
         }
     ],
     "visibilityRules": [
@@ -83,7 +97,8 @@
             "disable": [
                 "Fountains_Direction",
                 "Fountains_PumpOffset",
-                "Fountains_Overlap"
+                "Fountains_Overlap",
+                "Fountains_GapHold"
             ]
         }
     ]

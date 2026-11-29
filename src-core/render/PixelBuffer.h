@@ -277,6 +277,10 @@ private:
         int freezeAfterFrame = 99999;
         int suppressUntil = 0;
 
+        // A fountain row with Fountain Channels set to Pumps Only / Lights Only: 1 for each node (channel) the layer
+        // leaves alone, which it blends as transparent. Empty when the layer drives every channel.
+        std::vector<uint8_t> channelExclude;
+
         std::vector<uint8_t> maskVector;
         uint8_t* mask = nullptr;
         size_t maskSize = 0;

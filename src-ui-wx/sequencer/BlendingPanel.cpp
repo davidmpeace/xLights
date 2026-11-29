@@ -28,6 +28,7 @@
 #include "shared/utils/wxUtilities.h"
 #include "settings/XLightsConfigAdapter.h"
 #include "models/Model.h"
+#include "models/DMX/DmxFountain.h"
 #include "render/ValueCurveConsts.h"
 #include "xLightsMain.h"
 #include "UtilFunctions.h"
@@ -357,8 +358,35 @@ wxWindow* BlendingPanel::BuildCanvasRow(wxWindow* parentWin, wxSizer* sizer) {
 
     row->AddStretchSpacer(1);
 
+    // on the right: which of a fountain's channels the effect drives (shown only for a row with pumps and lights)
+    _fountainChannelsLabel = new wxStaticText(parentWin, wxNewId(), "Fountain:");
+    row->Add(_fountainChannelsLabel, 0, wxALL | wxALIGN_CENTER_VERTICAL, 2);
+    _fountainChannelsChoice = new BulkEditChoice(parentWin, wxNewId(), wxDefaultPosition, wxDefaultSize, 0, nullptr, 0,
+                                                 wxDefaultValidator, _T("ID_CHOICE_FountainChannels"));
+    _fountainChannelsChoice->Append("Both");
+    _fountainChannelsChoice->Append("Pumps Only");
+    _fountainChannelsChoice->Append("Lights Only");
+    _fountainChannelsChoice->SetSelection(0);
+    _fountainChannelsChoice->SetToolTip("Which of the fountain's channels this effect drives. The others are left to the layers below, as if this layer were transparent there.");
+    row->Add(_fountainChannelsChoice, 0, wxALL | wxALIGN_CENTER_VERTICAL, 2);
+    _fountainChannelsLabel->Hide();
+    _fountainChannelsChoice->Hide();
+
     sizer->Add(row, 0, wxALL | wxEXPAND, 2);
     return CheckBox_Canvas;
+}
+
+void BlendingPanel::SetEffectModel(const Model* model) {
+    if (_fountainChannelsChoice == nullptr) {
+        return;
+    }
+    const bool show = DmxFountain::HasPumpsAndLights(model);
+    if (show != _fountainChannelsChoice->IsShown()) {
+        _fountainChannelsLabel->Show(show);
+        _fountainChannelsChoice->Show(show);
+        _fountainChannelsChoice->GetParent()->Layout();
+        Layout();
+    }
 }
 
 void BlendingPanel::OnResetBlendingPanelClick(wxCommandEvent& /*event*/) {
@@ -438,6 +466,7 @@ void BlendingPanel::SetDefaultControls(const Model* /*model*/, bool optionbased)
     if (_layerMorphCheck) _layerMorphCheck->SetValue(false);
     if (_layerMethodChoice) _layerMethodChoice->SetStringSelection("Normal");
     if (CheckBox_Canvas) CheckBox_Canvas->SetValue(false);
+    if (_fountainChannelsChoice) _fountainChannelsChoice->SetSelection(0);
     if (_effectLayerMixText) _effectLayerMixText->SetValue("0");
     if (_effectLayerMixSlider) _effectLayerMixSlider->SetValue(0);
     if (_inTypeChoice) _inTypeChoice->SetStringSelection("Fade");
@@ -595,6 +624,11 @@ wxString BlendingPanel::GetBlendingString() {
     };
     maybeStrip(_inTypeChoice, "E_CHOICE_In_Transition_Type", "Fade");
     maybeStrip(_outTypeChoice, "E_CHOICE_Out_Transition_Type", "Fade");
+    // Fountain Channels: only for a row with pumps and lights, and only when it isn't Both
+    if (_fountainChannelsChoice != nullptr &&
+        (!_fountainChannelsChoice->IsShown() || _fountainChannelsChoice->GetSelection() <= 0)) {
+        stripSetting("E_CHOICE_FountainChannels");
+    }
     if (_fadeinCombo && isFadeZero(_fadeinCombo->GetValue())) {
         stripSetting("E_TEXTCTRL_Fadein");
     }

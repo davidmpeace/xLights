@@ -62,6 +62,8 @@ public:
     [[nodiscard]] int ChannelKind(const NodeBaseClass& node) const;
     // The pump (0-based) a node belongs to, as the pump itself or its light; -1 for anything else.
     [[nodiscard]] int ChannelPump(const NodeBaseClass& node) const;
+    // Whether what a model drives (a model, submodel or group) includes both fountain pumps and fountain lights.
+    [[nodiscard]] static bool HasPumpsAndLights(const Model* m);
 
     // The submodels a new fountain starts with: name and node ranges (1-based, a pump followed by its light).
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> GetDefaultSubModels() const;
