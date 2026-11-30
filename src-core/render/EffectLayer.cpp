@@ -1362,6 +1362,22 @@ bool EffectLayer::SortEffectByStartTime(Effect *e1,Effect *e2)
 
 void EffectLayer::IncrementChangeCount(int startMS, int endMS)
 {
+    {
+        // the Duplicates right after the change that replay the effect to their left (past other Duplicates)
+        // replay what changed, so they change with it (read as the other unlocked lookups here are: this runs from
+        // inside edits, where taking the layer lock could wait on a render)
+        for (const auto& e : mEffects) {
+            if (e == nullptr || e->GetStartTimeMS() < endMS) {
+                continue;
+            }
+            if (e->GetEffectIndex() != EffectManager::eff_DUPLICATE) {
+                break;
+            }
+            if (e->GetSetting("E_CHECKBOX_Duplicate_Previous") == "1") {
+                endMS = std::max(endMS, e->GetEndTimeMS());
+            }
+        }
+    }
     if (mParentElement) {
         mParentElement->IncrementChangeCount(startMS, endMS);
     }

@@ -100,6 +100,8 @@ public:
     bool SetSetting(const std::string& id, const std::string &v);
 
     int GetStartTimeMS() const { return mStartTime; }
+    // A render-only copy (RenderEngine's temporaries) played over another span: no change notices, nothing marked dirty.
+    void SetRenderCopyTimes(int startMS, int endMS) { mStartTime = startMS; mEndTime = endMS; }
     void SetStartTimeMS(int startTimeMS);
     int GetEndTimeMS() const { return mEndTime; }
     void SetEndTimeMS(int endTimeMS);

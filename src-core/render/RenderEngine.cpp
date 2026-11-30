@@ -817,6 +817,7 @@ public:
                     for (int e = 0; e < elyr->GetEffectCount(); ++e) {
                         Effect* eff = elyr->GetEffect(e);
                         if (eff->GetEffectIndex() == EffectManager::eff_DUPLICATE &&
+                            eff->GetSetting("E_CHECKBOX_Duplicate_Previous") != "1" &&
                             eff->GetSetting("E_CHECKBOX_Duplicate_Include_Submodels") == "1") {
                             duplicateIncludeSourceModel = eff->GetSetting("E_CHOICE_Duplicate_Model");
                             break;
@@ -1247,6 +1248,24 @@ public:
         return frame - (ef->GetStartTimeMS() / frameTime);
     }
 
+    // The nearest effect before `ef` on its layer that isn't a Duplicate (the caller holds the layer's lock).
+    static Effect* PreviousNonDuplicateEffect(EffectLayer* layer, Effect* ef) {
+        if (layer == nullptr) {
+            return nullptr;
+        }
+        int i = layer->GetEffectCount() - 1;
+        while (i >= 0 && layer->GetEffect(i) != ef) {
+            --i;
+        }
+        for (--i; i >= 0; --i) {
+            Effect* e = layer->GetEffect(i);
+            if (e != nullptr && e->GetEffectIndex() != EffectManager::eff_DUPLICATE) {
+                return e;
+            }
+        }
+        return nullptr;
+    }
+
     // Ground truth for touching seqData[frame], re-checked at output time:
     // the frame-entry gate's answer can go stale because effect edits land
     // without any lock this slice holds (effect add takes only the layer
@@ -1312,14 +1331,21 @@ public:
             Effect* copy = nullptr;
 
             if (ef != nullptr && ef->GetEffectIndex() == EffectManager::eff_DUPLICATE) {
-                // we are mirroring another model ... so find the right effect on that model/layer
                 Effect* orig = ef;
-                
-                ef = findEffectForFrame(orig->GetSetting("E_CHOICE_Duplicate_Model"), orig->GetSettings().GetInt("E_SPINCTRL_Duplicate_Layer"), frame);
+                // the effect to the left on this layer (past any other duplicates), replayed over this one's time
+                const bool previous = orig->GetSetting("E_CHECKBOX_Duplicate_Previous") == "1";
+
+                if (previous) {
+                    ef = PreviousNonDuplicateEffect(elayer, orig);
+                } else {
+                    // we are mirroring another model ... so find the right effect on that model/layer
+                    ef = findEffectForFrame(orig->GetSetting("E_CHOICE_Duplicate_Model"), orig->GetSettings().GetInt("E_SPINCTRL_Duplicate_Layer"), frame);
+                }
 
                 if (ef != nullptr) {
 
-                    copy = ef;
+                    // a replay starts afresh with each duplicate (several in a row share one source)
+                    copy = previous ? orig : ef;
 
                     if (ef->GetEffectIndex() == EffectManager::eff_DUPLICATE) {
                         // we cant duplicate a duplicate
@@ -1332,6 +1358,9 @@ public:
                         
                         // disable the background display lists as the "duplicate" effect doesn't support this
                         tempEffect->DisableBackgroundDisplayList();
+                        if (previous) {
+                            tempEffect->SetRenderCopyTimes(orig->GetStartTimeMS(), orig->GetEndTimeMS());
+                        }
 
                         // The duplicate effect itself can be edited while this renders.
                         SettingsMap origSettings;
@@ -2946,6 +2975,7 @@ public:
             int discard = 0;
             Effect* eff = findEffectForFrame(elyr, frame, discard);
             if (eff != nullptr && eff->GetEffectIndex() == EffectManager::eff_DUPLICATE &&
+                eff->GetSetting("E_CHECKBOX_Duplicate_Previous") != "1" &&
                 eff->GetSetting("E_CHECKBOX_Duplicate_Include_Submodels") == "1") {
                 inheritedDuplicateSourceModel = eff->GetSetting("E_CHOICE_Duplicate_Model");
             }

@@ -44,6 +44,25 @@ std::list<std::string> DuplicateEffect::CheckEffectSettings(const SettingsMap& s
         return res;
     }
 
+    if (settings.Get("E_CHECKBOX_Duplicate_Previous", "") == "1") {
+        // the effect to the left on the same layer, past any other duplicates
+        EffectLayer* layer = eff->GetParentEffectLayer();
+        bool found = false;
+        bool before = false;
+        for (int i = layer->GetEffectCount() - 1; i >= 0 && !found; --i) {
+            Effect* e = layer->GetEffect(i);
+            if (e == eff) {
+                before = true;
+            } else if (before && e->GetEffectName() != "Duplicate") {
+                found = true;
+            }
+        }
+        if (!found) {
+            res.push_back(fmt::format("    ERR: Duplicate effect is set to duplicate the effect to its left on the same layer, but there is no effect (other than duplicates) to its left. Model: {}, Start {}", model->GetFullName(), FORMATTIME(eff->GetStartTimeMS())));
+        }
+        return res;
+    }
+
     auto element = se->GetElement(settings.Get("E_CHOICE_Duplicate_Model", ""));
 
     if (element == nullptr)

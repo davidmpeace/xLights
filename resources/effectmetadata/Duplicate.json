@@ -2,6 +2,14 @@
     "effectName": "Duplicate",
     "properties": [
         {
+            "id": "Duplicate_Previous",
+            "label": "Duplicate effect to left on same layer",
+            "description": "When enabled, this effect replays the effect to its left on the same layer (skipping over any other Duplicate effects), stretched to this effect's start and end. Model and Layer are not used.",
+            "type": "bool",
+            "controlType": "checkbox",
+            "default": false
+        },
+        {
             "id": "Duplicate_Model",
             "label": "Model",
             "description": "The source model, submodel, or strand whose effects will be duplicated onto the current model.",
@@ -59,6 +67,12 @@
             "type": "bool",
             "controlType": "checkbox",
             "default": false
+        }
+    ],
+    "visibilityRules": [
+        {
+            "when": { "property": "Duplicate_Previous", "equals": true },
+            "disable": ["Duplicate_Model", "Duplicate_Layer", "Duplicate_Include_Submodels"]
         }
     ]
 }
