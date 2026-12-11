@@ -140,6 +140,7 @@ struct FakeContext : xlGraphicsContext {
     }
     xlGraphicsContext* Scale(float, float, float) override { return this; }
     xlGraphicsContext* SetCamera(const glm::mat4&) override { return this; }
+    xlGraphicsContext* SetProjection(const glm::mat4&) override { return this; }
     xlGraphicsContext* SetModelMatrix(const glm::mat4& m) override {
         modelMatrices.push_back(m);
         return this;

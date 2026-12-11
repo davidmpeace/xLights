@@ -608,6 +608,9 @@ void RowHeading::ToggleExpand(Element* element)
 {
     if (element->GetType() == ElementType::ELEMENT_TYPE_MODEL) {
         ModelElement *me = dynamic_cast<ModelElement *>(element);
+        if (ModelGroup::IsExpandLocked(xLightsApp::GetFrame()->AllModels[me->GetModelName()])) {
+            return;
+        }
         me->ShowStrands(!me->ShowStrands());
         wxCommandEvent eventRowHeaderChanged(EVT_ROW_HEADINGS_CHANGED);
         eventRowHeaderChanged.SetString(element->GetModelName());
@@ -660,6 +663,9 @@ void RowHeading::leftDoubleClick(wxMouseEvent& event)
 
     if (element->GetType() == ElementType::ELEMENT_TYPE_MODEL) {
         ModelElement* me = dynamic_cast<ModelElement*>(element);
+        if (ModelGroup::IsExpandLocked(xLightsApp::GetFrame()->AllModels[me->GetModelName()])) {
+            return;
+        }
         if (event.ShiftDown()) {
             // Shift+DblClick: submodels + strands
             bool showAll = !(me->ShowSubModels() && me->ShowStrands());
@@ -764,7 +770,7 @@ void RowHeading::rightClick( wxMouseEvent& event)
                         mnuLayer.Append(ID_ROW_MNU_TOGGLE_NODES, "Toggle Nodes");
                     }
                 } else {
-                    mnuLayer.Append(ID_ROW_MNU_TOGGLE_STRANDS, "Toggle Models");
+                    mnuLayer.Append(ID_ROW_MNU_TOGGLE_STRANDS, "Toggle Models")->Enable(me == nullptr || !ModelGroup::IsExpandLocked(xLightsApp::GetFrame()->AllModels[me->GetModelName()]));
                 }
                 mnuLayer.Append(ID_ROW_MNU_SHOW_EFFECTS, "Show All Effects");
                 mnuLayer.Append(ID_ROW_MNU_COLLAPSEALLMODELS, "Collapse All Models");
@@ -2318,7 +2324,7 @@ void RowHeading::OnLayerPopup(wxCommandEvent& event)
             SubModelElement* se = dynamic_cast<SubModelElement*>(element);
             me = se->GetModelElement();
         }
-        if (me != nullptr) {
+        if (me != nullptr && !ModelGroup::IsExpandLocked(xLightsApp::GetFrame()->AllModels[me->GetModelName()])) {
             bool show = !me->ShowStrands();
             me->ShowStrands(show);
             if (show) me->ShowSubModels(true);
@@ -2471,6 +2477,9 @@ bool RowHeading::ExpandElementIfEffects(Element* e)
         ModelElement* me = dynamic_cast<ModelElement*>(e);
         Model* m = xLightsApp::GetFrame()->AllModels[me->GetModelName()];
 
+        if (ModelGroup::IsExpandLocked(m)) {
+            return false;
+        }
         if (m->GetDisplayAs() == DisplayAsType::ModelGroup) {
             int view = mSequenceElements->GetCurrentView();
             ModelGroup* mg = dynamic_cast<ModelGroup*>(m);

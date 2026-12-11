@@ -874,6 +874,9 @@ void BaseSerializingVisitor::Visit(const ModelGroup& model) {
     attrs.Add("GridSize",      std::to_string(model.GetGridSize()));
     attrs.Add("layout",        model.GetLayout());
     attrs.Add("DefaultCamera", model.GetDefaultCamera());
+    if (model.GetLockExpand()) {
+        attrs.Add(XmlNodeKeys::mgLockExpandAttribute, "1");
+    }
 
     // Whole offsets keep their integer form; %.6g would switch large ones to an exponent.
     auto offsetString = [](float o) {

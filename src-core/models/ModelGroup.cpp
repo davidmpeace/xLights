@@ -563,6 +563,12 @@ void ModelGroup::SetDefaultCamera(const std::string& camera)
     m_defaultCamera = camera;
 }
 
+bool ModelGroup::IsExpandLocked(const Model* m)
+{
+    auto* g = dynamic_cast<const ModelGroup*>(m);
+    return g != nullptr && g->GetLockExpand();
+}
+
 void ModelGroup::SetLayout(const std::string& layout)
 {
     m_layout = layout;

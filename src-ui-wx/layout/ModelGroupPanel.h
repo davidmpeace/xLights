@@ -69,6 +69,7 @@ public:
 	wxBitmapButton* ButtonRemoveModel;
 	wxButton* ButtonAliases;
 	wxButton* ButtonClearFilter;
+	wxCheckBox* CheckBox_LockExpand;
 	wxCheckBox* CheckBox_ShowInactiveModels;
 	wxCheckBox* CheckBox_ShowModelGroups;
 	wxCheckBox* CheckBox_ShowOnlyModelsInCurrentView;
@@ -88,6 +89,7 @@ public:
 	wxStaticText* StaticText10;
 	wxStaticText* StaticText11;
 	wxStaticText* StaticText12;
+	wxStaticText* StaticText13;
 	wxStaticText* StaticText1;
 	wxStaticText* StaticText2;
 	wxStaticText* StaticText3;
@@ -117,6 +119,8 @@ protected:
 	static const wxWindowID ID_STATICTEXT8;
 	static const wxWindowID ID_COLOURPICKERCTRL_MG_TAGCOLOUR;
 	static const wxWindowID ID_BUTTON2;
+	static const wxWindowID ID_STATICTEXT13;
+	static const wxWindowID ID_CHECKBOX_LOCKEXPAND;
 	static const wxWindowID ID_CHECKBOX1;
 	static const wxWindowID ID_CHECKBOX3;
 	static const wxWindowID ID_CHECKBOX2;
@@ -175,6 +179,7 @@ private:
 	void OnColourPickerCtrl_ModelGroupTagColourColourChanged(wxColourPickerEvent& event);
 	void OnChoice_DefaultCameraSelect(wxCommandEvent& event);
 	void OnButtonAliasesClick(wxCommandEvent& event);
+	void OnCheckBox_LockExpandClick(wxCommandEvent& event);
 	//*)
 
 	DECLARE_EVENT_TABLE()

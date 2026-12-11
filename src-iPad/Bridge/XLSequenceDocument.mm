@@ -2562,7 +2562,7 @@ static std::optional<HEADER_INFO_TYPES> headerTypeFromString(NSString* key) {
     if (me->GetSubModelAndStrandCount() > 0) return YES;
     // ModelGroups disclose their member models via ShowStrands too.
     Model* m = _context->GetModelManager()[me->GetModelName()];
-    if (m && m->GetDisplayAs() == DisplayAsType::ModelGroup) return YES;
+    if (m && m->GetDisplayAs() == DisplayAsType::ModelGroup) return ModelGroup::IsExpandLocked(m) ? NO : YES;
     return NO;
 }
 - (BOOL)rowShowsSubmodelsAtIndex:(int)rowIndex {
@@ -2576,6 +2576,7 @@ static std::optional<HEADER_INFO_TYPES> headerTypeFromString(NSString* key) {
     if (!row || !row->element) return;
     auto* me = dynamic_cast<ModelElement*>(row->element);
     if (!me) return;
+    if (ModelGroup::IsExpandLocked(_context->GetModelManager()[me->GetModelName()])) return;
     me->ShowStrands(!me->ShowStrands());
     _context->GetSequenceElements().PopulateRowInformation();
 }
@@ -7782,6 +7783,7 @@ static std::string LayoutGroupForNewItem(const std::string& active) {
         @"modelCount":          @(g->GetModelCount()),
         @"models":              members,
         @"defaultCamera":       [NSString stringWithUTF8String:g->GetDefaultCamera().c_str()],
+        @"lockExpand":          @(g->GetLockExpand() ? YES : NO),
         @"defaultCameraOptions": cameraOptions,
         @"layout":              [NSString stringWithUTF8String:g->GetLayout().c_str()],
         @"layoutStyleOptions":  layoutStyleOptions,
@@ -7821,6 +7823,10 @@ static std::string LayoutGroupForNewItem(const std::string& active) {
         if (![value isKindOfClass:[NSString class]]) return NO;
         std::string newCam = [(NSString*)value UTF8String];
         if (newCam != g->GetDefaultCamera()) { g->SetDefaultCamera(newCam); changed = YES; }
+    } else if (keyStr == "lockExpand") {
+        if (![value isKindOfClass:[NSNumber class]]) return NO;
+        bool v = [(NSNumber*)value boolValue] ? true : false;
+        if (v != g->GetLockExpand()) { g->SetLockExpand(v); changed = YES; }
     } else if (keyStr == "layout") {
         if (![value isKindOfClass:[NSString class]]) return NO;
         std::string newLayout = [(NSString*)value UTF8String];

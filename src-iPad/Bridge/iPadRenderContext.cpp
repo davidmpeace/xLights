@@ -1022,6 +1022,7 @@ bool iPadRenderContext::PatchLayoutDocument(pugi::xml_document& doc) {
             node.append_attribute("LayoutGroup")    = g->GetLayoutGroup().c_str();
             node.append_attribute("layout")         = g->GetLayout().c_str();
             node.append_attribute("DefaultCamera")  = g->GetDefaultCamera().c_str();
+            if (g->GetLockExpand()) node.append_attribute("LockExpand") = "1";
             node.append_attribute("GridSize")       = g->GetGridSize();
             node.append_attribute("centreX")        = std::to_string(g->GetCentreX()).c_str();
             node.append_attribute("centreY")        = std::to_string(g->GetCentreY()).c_str();
@@ -1105,6 +1106,8 @@ bool iPadRenderContext::PatchLayoutDocument(pugi::xml_document& doc) {
             setAttr("LayoutGroup",    g->GetLayoutGroup());
             setAttr("layout",         g->GetLayout());
             setAttr("DefaultCamera",  g->GetDefaultCamera());
+            if (g->GetLockExpand()) setAttr("LockExpand", "1");
+            else if (existing.attribute("LockExpand")) existing.remove_attribute("LockExpand");
             setAttrInt("GridSize",    g->GetGridSize());
             setAttr("centreX",        std::to_string(g->GetCentreX()));
             setAttr("centreY",        std::to_string(g->GetCentreY()));

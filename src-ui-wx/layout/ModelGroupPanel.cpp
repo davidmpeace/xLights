@@ -105,6 +105,8 @@ const wxWindowID ModelGroupPanel::ID_SPINCTRL3 = wxNewId();
 const wxWindowID ModelGroupPanel::ID_STATICTEXT8 = wxNewId();
 const wxWindowID ModelGroupPanel::ID_COLOURPICKERCTRL_MG_TAGCOLOUR = wxNewId();
 const wxWindowID ModelGroupPanel::ID_BUTTON2 = wxNewId();
+const wxWindowID ModelGroupPanel::ID_STATICTEXT13 = wxNewId();
+const wxWindowID ModelGroupPanel::ID_CHECKBOX_LOCKEXPAND = wxNewId();
 const wxWindowID ModelGroupPanel::ID_CHECKBOX1 = wxNewId();
 const wxWindowID ModelGroupPanel::ID_CHECKBOX3 = wxNewId();
 const wxWindowID ModelGroupPanel::ID_CHECKBOX2 = wxNewId();
@@ -217,6 +219,11 @@ ModelGroupPanel::ModelGroupPanel(wxWindow* parent, ModelManager &Models, LayoutP
 	ButtonAliases = new wxButton(this, ID_BUTTON2, _("Aliases"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_BUTTON2"));
 	FlexGridSizer5->Add(ButtonAliases, 1, wxALL|wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
 	FlexGridSizer6->Add(FlexGridSizer5, 1, wxALL|wxEXPAND, 5);
+	StaticText13 = new wxStaticText(this, ID_STATICTEXT13, _("Sequencer:"), wxDefaultPosition, wxDefaultSize, 0, _T("ID_STATICTEXT13"));
+	FlexGridSizer6->Add(StaticText13, 1, wxALL|wxALIGN_RIGHT|wxALIGN_CENTER_VERTICAL, 2);
+	CheckBox_LockExpand = new wxCheckBox(this, ID_CHECKBOX_LOCKEXPAND, _("Lock Expand"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_CHECKBOX_LOCKEXPAND"));
+	CheckBox_LockExpand->SetValue(false);
+	FlexGridSizer6->Add(CheckBox_LockExpand, 1, wxALL|wxEXPAND, 2);
 	CheckBox_ShowSubmodels = new wxCheckBox(this, ID_CHECKBOX1, _("Show SubModels to Add"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator, _T("ID_CHECKBOX1"));
 	CheckBox_ShowSubmodels->SetValue(true);
 	FlexGridSizer6->Add(CheckBox_ShowSubmodels, 1, wxALL|wxEXPAND, 2);
@@ -285,6 +292,7 @@ ModelGroupPanel::ModelGroupPanel(wxWindow* parent, ModelManager &Models, LayoutP
 	Connect(ID_SPINCTRL3, wxEVT_COMMAND_SPINCTRL_UPDATED, (wxObjectEventFunction)&ModelGroupPanel::OnSpinCtrl_YCentreOffsetChange);
 	Connect(ID_COLOURPICKERCTRL_MG_TAGCOLOUR, wxEVT_COMMAND_COLOURPICKER_CHANGED, (wxObjectEventFunction)&ModelGroupPanel::OnColourPickerCtrl_ModelGroupTagColourColourChanged);
 	Connect(ID_BUTTON2, wxEVT_COMMAND_BUTTON_CLICKED, (wxObjectEventFunction)&ModelGroupPanel::OnButtonAliasesClick);
+	Connect(ID_CHECKBOX_LOCKEXPAND, wxEVT_COMMAND_CHECKBOX_CLICKED, (wxObjectEventFunction)&ModelGroupPanel::OnCheckBox_LockExpandClick);
 	Connect(ID_CHECKBOX1, wxEVT_COMMAND_CHECKBOX_CLICKED, (wxObjectEventFunction)&ModelGroupPanel::OnCheckBox_ShowSubmodelsClick);
 	Connect(ID_CHECKBOX3, wxEVT_COMMAND_CHECKBOX_CLICKED, (wxObjectEventFunction)&ModelGroupPanel::OnCheckBox_ShowInactiveModelsClick);
 	Connect(ID_CHECKBOX2, wxEVT_COMMAND_CHECKBOX_CLICKED, (wxObjectEventFunction)&ModelGroupPanel::OnCheckBox_ShowModelGroupsClick);
@@ -476,6 +484,7 @@ void ModelGroupPanel::UpdatePanel(const std::string& group)
     ListBoxAddToModelGroup->AppendColumn("Models");
 
     ChoiceModelLayoutType->SetSelection(1);
+    CheckBox_LockExpand->SetValue(false);
 
     ModelGroup* g = group.empty() ? nullptr : dynamic_cast<ModelGroup*>(mModels[group]);
     if (g != nullptr)
@@ -558,6 +567,8 @@ void ModelGroupPanel::UpdatePanel(const std::string& group)
         }
 
         // Use getter methods instead of XML attributes
+        CheckBox_LockExpand->SetValue(g->GetLockExpand());
+
         std::string dc = g->GetDefaultCamera();
         Choice_DefaultCamera->SetStringSelection(dc);
         if (Choice_DefaultCamera->GetStringSelection() != dc) {
@@ -829,6 +840,7 @@ void ModelGroupPanel::SaveGroupChanges(bool centreUpdate)
     }
     
     g->SetDefaultCamera(Choice_DefaultCamera->GetStringSelection().ToStdString());
+    g->SetLockExpand(CheckBox_LockExpand->GetValue());
     
     std::string layoutStr;
     wxString selStr = ChoiceModelLayoutType->GetStringSelection();
@@ -1519,6 +1531,11 @@ void ModelGroupPanel::OnColourPickerCtrl_ModelGroupTagColourColourChanged(wxColo
 }
 
 void ModelGroupPanel::OnChoice_DefaultCameraSelect(wxCommandEvent& event)
+{
+    SaveGroupChanges();
+}
+
+void ModelGroupPanel::OnCheckBox_LockExpandClick(wxCommandEvent& event)
 {
     SaveGroupChanges();
 }

@@ -12346,6 +12346,11 @@ private struct LayoutEditorGroupPropertiesView: View {
             row("Layout style")   { layoutStylePicker }
             row("Grid size")      { gridSizeField }
             row("Tag color")      { tagColorPicker }
+            row("Lock expand") {
+                Toggle("", isOn: lockExpandBinding)
+                    .labelsHidden()
+                    .controlSize(.mini)
+            }
 
             Divider().padding(.vertical, 2)
 
@@ -12555,6 +12560,13 @@ private struct LayoutEditorGroupPropertiesView: View {
         Binding(
             get: { summary["locked"] as? Bool ?? false },
             set: { commit("locked", NSNumber(value: $0)) }
+        )
+    }
+
+    private var lockExpandBinding: Binding<Bool> {
+        Binding(
+            get: { summary["lockExpand"] as? Bool ?? false },
+            set: { commit("lockExpand", NSNumber(value: $0)) }
         )
     }
 

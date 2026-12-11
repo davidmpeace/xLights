@@ -5,6 +5,7 @@
 #include <list>
 
 #include "models/Model.h"
+#include "models/ModelGroup.h"
 #include "models/ModelManager.h"
 #include "render/Effect.h"
 #include "render/EffectLayer.h"
@@ -149,6 +150,24 @@ TEST_CASE("A group shown with strands lists its members nested", "[seq2][rows]")
     f.mat->GetSubModel("Sub")->AddEffectLayer();
     f.se.PopulateRowInformation();
     CHECK(f.Names().size() == n.size());
+}
+
+TEST_CASE("A group with lock expand never lists its members", "[seq2][rows]") {
+    RowFixture f;
+    f.se.PopulateRowInformation();
+    const auto collapsed = f.Names();
+
+    auto* group = dynamic_cast<ModelGroup*>(f.ctx.AllModels["G"]);
+    REQUIRE(group != nullptr);
+    group->SetLockExpand(true);
+    f.grp->ShowStrands(true);
+    f.grp->ShowSubModels(true);
+    f.se.PopulateRowInformation();
+    CHECK(f.Names() == collapsed);
+
+    group->SetLockExpand(false);
+    f.se.PopulateRowInformation();
+    CHECK(f.Names().size() == collapsed.size() + 2);
 }
 
 TEST_CASE("Visible rows scroll the model rows under the timing rows", "[seq2][rows]") {

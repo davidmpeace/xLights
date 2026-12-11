@@ -1098,6 +1098,7 @@ Model* XmlDeserializingModelFactory::DeserializeModelGroup(pugi::xml_node node, 
     model->SetGridSize(node.attribute("GridSize").as_int(400));
     model->SetLayout(node.attribute("layout").as_string("minimalGrid"));
     model->SetDefaultCamera(node.attribute("DefaultCamera").as_string("2D"));
+    model->SetLockExpand(node.attribute(XmlNodeKeys::mgLockExpandAttribute).as_bool(false));
 
     // Centre offset attributes
     if (!node.attribute("XCentreOffset").empty()) {

@@ -588,6 +588,33 @@ TEST_CASE("Group attributes round trip", "[models][serialization][group]") {
     CHECK(SerializeModel(g2) == SerializeModel(g));
 }
 
+TEST_CASE("Group lock expand round trips and is only written when set", "[models][serialization][group]") {
+    ShowFixture f;
+    f.Add(ModelXml("A", "Single Line", "NumStrings=\"1\" NodesPerString=\"5\""));
+    auto* plain = dynamic_cast<ModelGroup*>(f.Add(R"(<modelGroup name="G" models="A"/>)"));
+    REQUIRE(plain != nullptr);
+    CHECK_FALSE(plain->GetLockExpand());
+    pugi::xml_document plainDoc;
+    REQUIRE(SerializeToDoc(plain, plainDoc));
+    CHECK(plainDoc.first_child().attribute("LockExpand").empty());
+
+    auto* locked = dynamic_cast<ModelGroup*>(f.Add(R"(<modelGroup name="L" models="A" LockExpand="1"/>)"));
+    REQUIRE(locked != nullptr);
+    CHECK(locked->GetLockExpand());
+    pugi::xml_document lockedDoc;
+    REQUIRE(SerializeToDoc(locked, lockedDoc));
+    CHECK(lockedDoc.first_child().attribute("LockExpand").as_bool());
+
+    ShowFixture g;
+    g.Add(ModelXml("A", "Single Line", "NumStrings=\"1\" NodesPerString=\"5\""));
+    auto* reloaded = dynamic_cast<ModelGroup*>(g.mm.createAndAddModel(lockedDoc.first_child(), 0, 0));
+    REQUIRE(reloaded != nullptr);
+    CHECK(reloaded->GetLockExpand());
+    CHECK(ModelGroup::IsExpandLocked(reloaded));
+    CHECK_FALSE(ModelGroup::IsExpandLocked(plain));
+    CHECK_FALSE(ModelGroup::IsExpandLocked(nullptr));
+}
+
 TEST_CASE("Whole show serialises models and groups separately", "[models][serialization][group]") {
     ShowFixture f;
     f.Add(ModelXml("A", "Single Line", "NumStrings=\"1\" NodesPerString=\"5\""));

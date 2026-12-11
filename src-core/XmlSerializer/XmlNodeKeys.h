@@ -158,6 +158,7 @@ namespace XmlNodeKeys {
     constexpr auto mgxCentreOffsetAttribute = "XCentreOffset";
     constexpr auto mgyCentreOffsetAttribute = "YCentreOffset";
     constexpr auto mgDefaultCameraAttribute = "DefaultCamera";
+    constexpr auto mgLockExpandAttribute    = "LockExpand";
 
     // Size/Position Attributes
     constexpr auto WorldPosXAttribute = "WorldPosX";

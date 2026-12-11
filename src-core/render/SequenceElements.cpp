@@ -1561,7 +1561,7 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
         return;
     }
     elem->Init(*cls);
-    if (cls->GetDisplayAs() == DisplayAsType::ModelGroup && elem->ShowStrands()) {
+    if (cls->GetDisplayAs() == DisplayAsType::ModelGroup && elem->ShowStrands() && !ModelGroup::IsExpandLocked(cls)) {
         ModelGroup* grp = dynamic_cast<ModelGroup*>(cls);
         for (const auto& it : grp->ModelNames()) {
             std::string modelName = it;

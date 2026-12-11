@@ -115,6 +115,10 @@ class ModelGroup : public ModelWithScreenLocation<BoxedScreenLocation>
         const std::string& GetDefaultBufferStyle() const { return defaultBufferStyle; }
         void SetGridSize(int size);
         void SetDefaultCamera(const std::string& camera);
+        bool GetLockExpand() const { return m_lockExpand; }
+        void SetLockExpand(bool lock) { m_lockExpand = lock; }
+        // True for a group whose members must never be listed under it in the sequencer.
+        static bool IsExpandLocked(const Model* m);
         
         void SetName(const std::string& newName);
         void SetPreviewSize(int w, int h);
@@ -132,6 +136,7 @@ class ModelGroup : public ModelWithScreenLocation<BoxedScreenLocation>
         float m_xCentreOffset = 0;
         float m_yCentreOffset = 0;
         std::string m_defaultCamera = "2D";
+        bool m_lockExpand = false;
         std::string m_layout = "minimalGrid";
         std::vector<std::string> m_baseModels;  // Models from base show
         
