@@ -9,6 +9,7 @@
  **************************************************************/
 
 #include <algorithm>
+#include <cmath>
 #include <cassert>
 
 #include "SingleStrandEffect.h"
@@ -267,6 +268,8 @@ public:
             skipsStartPos = settings.GetInt("SLIDER_Skips_StartPos", SingleStrandEffect::sSkipsStartPosDefault);
             skipsAdvance = settings.GetInt("SLIDER_Skips_Advance", SingleStrandEffect::sSkipsAdvanceDefault);
             skipsDirection = mapDirection(settings["CHOICE_Skips_Direction"]);
+            skipsSmooth = settings.GetBool("CHECKBOX_Skips_Smooth", false);
+            skipsBlend = settings.GetBool("CHECKBOX_Skips_Blend", false);
             break;
         case MODE_FX:
             // SingleStrand_FX / SingleStrand_FX_Palette defaults mismatch
@@ -303,6 +306,8 @@ public:
     int skipsStartPos = 1;
     int skipsAdvance = 0;
     int skipsDirection = 0;
+    bool skipsSmooth = false;
+    bool skipsBlend = false;
 
     // FX
     std::string fx;
@@ -436,6 +441,80 @@ void SingleStrandEffect::RenderSingleStrandSkips(RenderBuffer &buffer, Effect *e
             int rects = (Skips_SkipSize + Skips_BandSize) * (buffer.curEffEndPer - buffer.curEffStartPer + 1);
             eff->GetBackgroundDisplayList().resize(rects * 6);
         }
+    }
+
+    if ((cache.skipsSmooth || cache.skipsBlend) && colorcnt > 0) {
+        // Each pixel is lit by how much of a band covers it. Smooth: the pattern moves continuously, so a band's front
+        // and back pixels fade from light to light instead of the whole band jumping a band's width at a time.
+        // Blend: the colours run as a gradient from the middle of each band to the middle of the next (the last back
+        // round to the first), instead of a solid colour per band.
+        const int period = Skips_BandSize + Skips_SkipSize;
+        const int patternLength = period * colorcnt;
+        double anchor; // where band 0 starts, in pixels
+        if (cache.skipsSmooth) {
+            // a perfect loop: it travels a whole number of pattern lengths (the nearest to the stepped pattern's
+            // Advances + 1 bands; none with no advances), and the last frame is one frame short of where it started,
+            // so the effect repeats seamlessly back to back
+            const int cycles = advances <= 0 ? 0 : std::max(1, (int)std::lround((double)(advances + 1) * Skips_BandSize / patternLength));
+            const int frames = std::max(1, buffer.curEffEndPer - buffer.curEffStartPer + 1);
+            const double through = (double)(buffer.curPeriod - buffer.curEffStartPer) / frames;
+            anchor = (cache.skipsStartPos - 1) + through * cycles * patternLength;
+        } else {
+            anchor = (cache.skipsStartPos - 1) + (double)(int(position) * Skips_BandSize); // the stepped pattern's position
+        }
+        auto bandColour = [&](int k, int px) {
+            const int idx = ((k % colorcnt) + colorcnt) % colorcnt;
+            xlColor c;
+            buffer.palette.GetColor(idx, c);
+            if (buffer.palette.IsSpatial(idx)) {
+                buffer.palette.GetSpatialColor(idx, 1.0 - (float)px / (float)max, 0, c);
+            }
+            return c;
+        };
+        // Blend: the colour at a point, between the middles of the bands either side of it
+        auto blendColour = [&](double p, int px) {
+            const double rel = (p - (anchor + Skips_BandSize / 2.0)) / period;
+            const int k = (int)std::floor(rel);
+            const double t = rel - k;
+            const xlColor a = bandColour(k, px);
+            const xlColor b = bandColour(k + 1, px);
+            return xlColor((uint8_t)std::lround(a.red + (b.red - a.red) * t), (uint8_t)std::lround(a.green + (b.green - a.green) * t),
+                           (uint8_t)std::lround(a.blue + (b.blue - a.blue) * t));
+        };
+        for (int px = 0; px < max; px++) {
+            double r = 0, g = 0, b = 0, cover = 0;
+            const int k0 = (int)std::floor((px - anchor) / period);
+            for (int k = k0 - 1; k <= k0 + 1; k++) {
+                const double a = anchor + (double)k * period;
+                const double lo = std::max((double)px, a);
+                const double hi = std::min((double)px + 1.0, a + Skips_BandSize);
+                const double c = hi - lo;
+                if (c <= 0) {
+                    continue;
+                }
+                color = cache.skipsBlend ? blendColour((lo + hi) / 2.0, px) : bandColour(k, px);
+                r += color.red * c;
+                g += color.green * c;
+                b += color.blue * c;
+                cover += c;
+            }
+            if (cover <= 0) {
+                continue;
+            }
+            const xlColor lit((uint8_t)std::min(255.0, std::round(r)), (uint8_t)std::min(255.0, std::round(g)), (uint8_t)std::min(255.0, std::round(b)));
+            int mappedX = mapX(px, max, direction, second);
+            if (mappedX >= 0 && mappedX < buffer.BufferWi) {
+                buffer.SetPixelColumn(mappedX, lit);
+            }
+            if (second >= 0 && second < buffer.BufferWi) {
+                buffer.SetPixelColumn(second, lit);
+            }
+        }
+        int shown = std::min(Skips_SkipSize + Skips_BandSize - 1, buffer.BufferWi - 1);
+        if (eff->IsBackgroundDisplayListEnabled() && buffer.perModelIndex == 0) {
+            buffer.CopyPixelsToDisplayListX(eff, 0, 0, shown);
+        }
+        return;
     }
 
     int firstX = x;

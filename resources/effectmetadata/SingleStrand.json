@@ -191,6 +191,22 @@
             "description": "Direction in which the skip pattern is drawn. 'From Middle' and 'To Middle' mirror the pattern from the center of the strand."
         },
         {
+            "id": "Skips_Smooth",
+            "label": "Smooth",
+            "type": "bool",
+            "controlType": "checkbox",
+            "default": false,
+            "description": "Moves the pattern continuously instead of a band at a time: the lights at the front and back of each band fade between pixels, so the chase glides instead of stepping. It always makes a perfect loop: it travels a whole number of pattern lengths (the nearest to Number of Advances), so the effect repeats seamlessly."
+        },
+        {
+            "id": "Skips_Blend",
+            "label": "Blend",
+            "type": "bool",
+            "controlType": "checkbox",
+            "default": false,
+            "description": "Blends the colours as a gradient from the middle of each band to the middle of the next (wrapping from the last colour back to the first), instead of a solid colour per band. Gaps stay dark."
+        },
+        {
             "id": "SingleStrand_FX",
             "label": "FX",
             "type": "enum",
@@ -260,7 +276,9 @@
                         "Skips_SkipSize",
                         "Skips_StartPos",
                         "Skips_Advance",
-                        "Skips_Direction"
+                        "Skips_Direction",
+                        "Skips_Smooth",
+                        "Skips_Blend"
                     ]
                 },
                 {

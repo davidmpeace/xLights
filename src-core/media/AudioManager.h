@@ -139,6 +139,8 @@ class AudioManager {
     std::map<std::string, std::string> _metaData;
 
     int OpenMediaFile();
+    void MatchVideoLength();
+    bool OpenSilentVideo();
     void PrepareFrameData(bool separateThread);
     void CalculateSpectrumAnalysis(const float* in, int n, float& max, int id, std::vector<float>& d) const;
     void SetLoadedData(long pos);

@@ -15,6 +15,7 @@
 #include "../utils/AppCallbacks.h"
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -26,6 +27,7 @@
 #include "AudioManager.h"
 #include "IAudioOutput.h"
 #include "IAudioDecoder.h"
+#include "VideoReader.h"
 #include "../utils/ExternalHooks.h"
 #include "../utils/Parallel.h"
 #include "../utils/UtilFunctions.h"
@@ -842,6 +844,107 @@ AudioManager::~AudioManager() {
 // Calculate the song length in MS
 
 
+// A video's AAC track rarely ends on the last frame (1024-sample packets plus
+// encoder priming), so the sequence would be a few ms longer or shorter than the
+// movie. Make the media length the video length, padding the audio with silence
+// when it is shorter so every sample read up to the end stays in range.
+void AudioManager::MatchVideoLength() {
+    if (!VideoReader::IsVideoFile(_audio_file)) {
+        return;
+    }
+    long videoMS = VideoReader::GetVideoLength(_audio_file);
+    if (videoMS <= 0 || videoMS == _lengthMS) {
+        return;
+    }
+
+    long newTrack = (long)(((int64_t)videoMS * _rate + 999) / 1000);
+    if (newTrack > _trackSize && _data[0] != nullptr) {
+        size_t floats = (size_t)(newTrack + _extra);
+        size_t oldFloats = (size_t)(_trackSize + _extra);
+        bool mono = _data[1] == _data[0];
+        float* l = (float*)realloc(_data[0], sizeof(float) * floats);
+        if (l == nullptr) {
+            spdlog::warn("AudioManager: can't pad audio to video length {}ms", videoMS);
+            return;
+        }
+        memset(l + oldFloats, 0, sizeof(float) * (floats - oldFloats));
+        memset(l + _trackSize, 0, sizeof(float) * (oldFloats - _trackSize));
+        _data[0] = l;
+        if (mono) {
+            _data[1] = l;
+        } else if (_data[1] != nullptr) {
+            float* r = (float*)realloc(_data[1], sizeof(float) * floats);
+            if (r == nullptr) {
+                spdlog::warn("AudioManager: can't pad audio to video length {}ms", videoMS);
+                return;
+            }
+            memset(r + oldFloats, 0, sizeof(float) * (floats - oldFloats));
+            memset(r + _trackSize, 0, sizeof(float) * (oldFloats - _trackSize));
+            _data[1] = r;
+        }
+        if (_pcmdata != nullptr) {
+            long newPcm = newTrack * 2 * 2;
+            uint8_t* p = (uint8_t*)realloc(_pcmdata, newPcm + PCMFUDGE);
+            if (p == nullptr) {
+                spdlog::warn("AudioManager: can't pad audio to video length {}ms", videoMS);
+                return;
+            }
+            memset(p + _pcmdatasize, 0, newPcm + PCMFUDGE - _pcmdatasize);
+            _pcmdata = p;
+            _pcmdatasize = newPcm;
+        }
+        _trackSize = newTrack;
+    }
+    spdlog::info("AudioManager: {} audio is {}ms, using video length {}ms", _audio_file, _lengthMS, videoMS);
+    _lengthMS = videoMS;
+}
+
+// A video with no audio track: give it silent audio for the video's length so
+// it can still be the sequence media.
+bool AudioManager::OpenSilentVideo() {
+    if (!VideoReader::IsVideoFile(_audio_file)) {
+        return false;
+    }
+    long videoMS = VideoReader::GetVideoLength(_audio_file);
+    if (videoMS <= 0) {
+        return false;
+    }
+    if (_data[1] != nullptr && _data[1] != _data[0]) {
+        free(_data[1]);
+    }
+    if (_data[0] != nullptr) {
+        free(_data[0]);
+    }
+    _data[0] = _data[1] = nullptr;
+    if (_pcmdata != nullptr) {
+        free(_pcmdata);
+        _pcmdata = nullptr;
+    }
+
+    long track = (long)(((int64_t)videoMS * RESAMPLE_RATE + 999) / 1000);
+    _data[0] = (float*)calloc((size_t)(track + _extra), sizeof(float));
+    _pcmdata = (uint8_t*)calloc((size_t)(track * 2 * 2 + PCMFUDGE), 1);
+    if (_data[0] == nullptr || _pcmdata == nullptr) {
+        free(_data[0]);
+        free(_pcmdata);
+        _data[0] = nullptr;
+        _pcmdata = nullptr;
+        _pcmdatasize = 0;
+        return false;
+    }
+    _data[1] = _data[0];
+    _pcmdatasize = track * 2 * 2;
+    _trackSize = track;
+    _channels = 2;
+    _rate = RESAMPLE_RATE;
+    _sampleRate = RESAMPLE_RATE;
+    _bitRate = 0;
+    _bits = 16;
+    _lengthMS = videoMS;
+    spdlog::info("AudioManager: {} has no audio, using {}ms of silence", _audio_file, videoMS);
+    return true;
+}
+
 // Open and read the media file into memory
 int AudioManager::OpenMediaFile() {
     if (_pcmdata != nullptr) {
@@ -871,8 +974,12 @@ int AudioManager::OpenMediaFile() {
     if (!GetDecoder().DecodeFile(_audio_file, RESAMPLE_RATE, _extra, info,
                                   _pcmdata, _pcmdatasize,
                                   _data[0], _data[1], _trackSize)) {
-        _ok = false;
-        return 1;
+        if (!OpenSilentVideo()) {
+            _ok = false;
+            return 1;
+        }
+        SetLoadedData(_trackSize);
+        return 0;
     }
 
     _channels = info.channels;
@@ -885,6 +992,7 @@ int AudioManager::OpenMediaFile() {
     _artist = info.artist;
     _album = info.album;
     _metaData = info.metadata;
+    MatchVideoLength();
     SetLoadedData(_trackSize);
 
     // Defer registering with the audio output until Play() is actually called.
