@@ -2108,6 +2108,7 @@ public:
     LayoutPanel* GetLayoutPanel() const { return layoutPanel; }
     EffectsPanel* GetEffectsPanel() const { return EffectsPanel1; }
     void ResetPanelDefaultSettings(const std::string& effect, const Model* model, bool optionbased);
+    void ResetPanelsForNewEffect(const std::string& effect, const Model* model);
     void ResetAllPanelDefaultSettings();
 
     void UnselectEffect();

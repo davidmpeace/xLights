@@ -43,7 +43,7 @@ public:
 
     void RefreshPaletteSize();
     void SetColorCount(int count);
-    void SetDefaultSettings(bool optionbased = false);
+    void SetDefaultSettings(bool optionbased = false, bool keepPalette = false);
     wxString GetColorString(bool colourOnly = false);
     wxString GetRandomColorString();
     void SetSupports(bool linear, bool radial);

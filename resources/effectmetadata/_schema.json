@@ -88,7 +88,7 @@
                 },
                 "valueCurveReset": {
                     "type": "boolean",
-                    "description": "With valueCurveOnly: a Reset button beside Edit puts the curve back to its default (flat at 0, no colour keys, no wrap)"
+                    "description": "With valueCurveOnly: a Reset button beside Edit puts every setting on the effect back to its default, including the curve (flat at 0, no colour keys, no wrap)"
                 },
                 "valueCurveColor": {
                     "type": "boolean",

@@ -301,8 +301,9 @@ In the panel:
 - Direction, Pump Offset, Overlap and Gap Hold are disabled when Type = All.
 - **Curves** is an "Edit Curves..." button. The curve is **always active**, and its dialog opens in colour
   mode (§7.1).
-- **Reset**, beside it, puts the curve back to its default: flat at 0%, no colour keys, wrap off. It asks
-  first when there's something to lose. The effect then re-renders with its pumps off.
+- **Reset**, beside it, puts every setting on the effect back to its default: the curve (flat at 0%, no
+  colour keys, wrap off), Type, Cycles, Direction, Pump Offset, Overlap % and Gap Hold. It asks first. The effect then
+  re-renders with its pumps off.
 - The effect doesn't use the colour palette. Its colours come only from the curve's colour keys.
 
 ### 4.2 Units: what takes a turn
@@ -528,7 +529,7 @@ loop on its own, so make its first and last y equal if the water shouldn't jump 
 - **`valueCurveOnly` (effect JSON):** the slider and text box are replaced by an "Edit <label>..." button,
   and the curve is always active. A new curve is flat at 0%, with no colour keys and wrap off.
 - **`valueCurveReset` (effect JSON, with `valueCurveOnly`):** adds a **Reset** button beside Edit that puts
-  the curve back to that default.
+  every setting on the effect, including the curve, back to its default.
 
 Effect metadata flags added to `_schema.json`: `valueCurveColor`, `valueCurveOnly`, `valueCurveReset`.
 

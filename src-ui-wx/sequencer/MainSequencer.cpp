@@ -698,10 +698,7 @@ bool MainSequencer::HandleSequencerKeyBinding(wxKeyEvent& event)
             }
             else if (type == "EFFECT") {
                 if (PanelEffectGrid->GetSelectedEffect() == nullptr) {
-                    // reset default settings if appropriate
-                    if (binding->GetEffectName() != xLightsApp::GetFrame()->GetEffectsPanel()->EffectChoicebook->GetChoiceCtrl()->GetStringSelection()) {
-                        xLightsApp::GetFrame()->ResetPanelDefaultSettings(binding->GetEffectName(), nullptr, true);
-                    }
+                    xLightsApp::GetFrame()->ResetPanelsForNewEffect(binding->GetEffectName(), nullptr);
 
                     // If the binding has no effect string, get the default settings from the panel
                     // This ensures effects added via keyboard shortcut get proper defaults (like Scale to Buffer)

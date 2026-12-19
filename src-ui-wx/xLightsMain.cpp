@@ -8586,9 +8586,7 @@ void xLightsFrame::OnCommandPalette(wxCommandEvent& event)
         if (dlg.IsEffectSelected()) {
             wxString effectName = dlg.GetSelectedEffectName();
 
-            if (effectName != GetEffectsPanel()->EffectChoicebook->GetChoiceCtrl()->GetStringSelection()) {
-                ResetPanelDefaultSettings(effectName.ToStdString(), nullptr, true);
-            }
+            ResetPanelsForNewEffect(effectName.ToStdString(), nullptr);
 
             std::string palette;
             std::string effectSettings = GetEffectTextFromWindows(palette);
@@ -8598,6 +8596,14 @@ void xLightsFrame::OnCommandPalette(wxCommandEvent& event)
                 xlights_version_string);
             if (ef != nullptr) {
                 mainSequencer->SelectEffect(ef);
+            } else if (selectedEffect != nullptr && _sequenceElements.IsValidEffect(selectedEffect)) {
+                // nothing was added: put the still-selected effect back in the panels
+                // so the reset defaults don't get written into it
+                SetEffectControls(selectedEffect->GetParentEffectLayer()->GetParentElement()->GetFullName(),
+                                  selectedEffect->GetEffectName(), selectedEffect->GetSettings(),
+                                  selectedEffect->GetPaletteMap(), selectedEffect->GetStartTimeMS(),
+                                  selectedEffect->GetEndTimeMS(), true);
+                selectedEffectString = GetEffectTextFromWindows(selectedEffectPalette);
             }
         } else {
             int cmdId = dlg.GetSelectedCommandId();

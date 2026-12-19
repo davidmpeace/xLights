@@ -1460,7 +1460,7 @@ void xLightsFrame::SelectedEffectChanged(SelectedEffectChangedEvent& event)
                 }
                 SetEffectControls(effect->GetParentEffectLayer()->GetParentElement()->GetFullName(),
                     effect->GetEffectName(), effect->GetSettings(), effect->GetPaletteMap(),
-                    effect->GetStartTimeMS(), effect->GetEndTimeMS(), !event.isNew);
+                    effect->GetStartTimeMS(), effect->GetEndTimeMS(), true);
                 selectedEffectString = GetEffectTextFromWindows(selectedEffectPalette);
                 selectedEffect = effect;
 
@@ -1525,9 +1525,14 @@ void xLightsFrame::EffectDroppedOnGrid(wxCommandEvent& event)
     int effectIndex = EffectsPanel1->EffectChoicebook->GetSelection();
     _sequenceElements.UnSelectAllEffects();
     std::string name = EffectsPanel1->EffectChoicebook->GetPageText(effectIndex).ToStdString();
+    selectedEffect = nullptr;
+    Model* firstModel = nullptr;
+    if (_sequenceElements.GetSelectedRangeCount() > 0) {
+        firstModel = GetModel(_sequenceElements.GetSelectedRange(0)->Layer->GetParentElement()->GetModelName());
+    }
+    ResetPanelsForNewEffect(name, firstModel);
     std::string palette;
     std::string settings = GetEffectTextFromWindows(palette);
-    selectedEffect = nullptr;
     Effect* last_effect_created = nullptr;
 
     _sequenceElements.get_undo_mgr().CreateUndoStep();
@@ -3357,6 +3362,18 @@ void xLightsFrame::ResetPanelDefaultSettings(const std::string& effect, const Mo
 
     // do the effect setting last as it may want to override some of the above
     // this should be used sparingly ...
+    EffectsPanel1->SetDefaultEffectValues(effect);
+}
+// New effects start from defaults rather than whatever the panels were last
+// showing; only the palette colour selection carries over.
+void xLightsFrame::ResetPanelsForNewEffect(const std::string& effect, const Model* model) {
+    if (EffectsPanel1 == nullptr || blendingPanel == nullptr || bufferPanel == nullptr || colorPanel == nullptr) {
+        return;
+    }
+    SetChoicebook(EffectsPanel1->EffectChoicebook, effect);
+    blendingPanel->SetDefaultControls(model, false);
+    bufferPanel->SetDefaultControls(model, false);
+    colorPanel->SetDefaultSettings(false, true);
     EffectsPanel1->SetDefaultEffectValues(effect);
 }
 void xLightsFrame::ResetAllPanelDefaultSettings() {

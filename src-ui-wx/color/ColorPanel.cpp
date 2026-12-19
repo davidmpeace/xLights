@@ -814,8 +814,8 @@ wxString ColorPanel::GetColorString(bool colourOnly) {
 
 // -------- Reset / validate --------
 
-void ColorPanel::SetDefaultSettings(bool optionbased) {
-    if (!optionbased) {
+void ColorPanel::SetDefaultSettings(bool optionbased, bool keepPalette) {
+    if (!optionbased && !keepPalette) {
         for (const auto& it : checkBoxes) {
             it->SetValue(false);
         }
