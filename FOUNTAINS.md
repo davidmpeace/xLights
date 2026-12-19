@@ -287,7 +287,7 @@ One effect drives **pump levels and light colours from a single value curve**:
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `E_CHOICE_Fountains_Type` | `All`, `Chase` | `All` | `All`: every pump plays the curve together. `Chase`: pumps take turns. Old saves may say `Sequential`, which is Chase with 0% overlap. |
+| `E_CHOICE_Fountains_Type` | `All`, `Chase`, `Wipe` | `All` | `All`: every pump plays the curve together. `Chase`: pumps take turns. `Wipe`: sweeps across the fountain seen from above. Old saves may say `Sequential`, which is Chase with 0% overlap. |
 | `E_VALUECURVE_Fountains_Curves` | value curve string (§6) | flat 0% | Pump level and light colour over one pass (All) or one turn (Chase) |
 | `E_SLIDER_Fountains_Curves` | 0–100 | 0 | Flat level used only when no curve is saved. Lights stay black then. Normally unused. |
 | `E_TEXTCTRL_Fountains_Cycles` | float 0–100 (the panel steps by 0.1) | 1.0 | Passes over the effect's duration. 0 freezes the pattern at its start. |
@@ -374,6 +374,18 @@ Let `D` be the effect's duration, `C` = Cycles, `position` = 0→1 through the e
   pumps), the most recent one wins.
 - **Speed:** one pass = one lap of the order per Cycle, so **Cycles sets the twirl speed**. For a bounce, one
   Cycle is there and back.
+
+**Wipe:** exactly Chase, except a step is a set of units instead of one (`PassSteps`).
+
+- Each unit has a place seen from above. On a fountain, pumps take their pool positions (`GetPumpLayout`).
+  On a group, members take their layout position (x and depth; a sub-group uses the middle of its models).
+  Any other node goes in a line.
+- The **start unit** is unit `PumpOffset % m`, counting only the `m` units that are off the middle. A center
+  pump is skipped, so an offset rotates the start round the ring.
+- Every unit is measured along the line from the middle to the start unit. Units within 5% of the layout's
+  radius of each other form one step, nearest the start first.
+- 8 pumps round a center, Forward: 1, 2+8, 3+center+7, 4+6, 5. Reverse runs the steps backwards. Bounces,
+  Overlap, Cycles and Gap Hold work on steps exactly as Chase's do on units, so `T` counts steps.
 
 Worked example: an 8-pump ring, a 16 s effect, Chase Forward, Cycles 2, Overlap 75%.
 

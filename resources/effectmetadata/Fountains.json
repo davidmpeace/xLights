@@ -1,6 +1,6 @@
 {
     "effectName": "Fountains",
-    "description": "Drives a fountain from one curve. Its value is a pump's level (0-100%) and its colour keyframes (the bar under the graph) the light's colour. All plays the curve on every pump at once; Chase plays it on one pump after another, each starting before the one before it has finished by Overlap % (0% is one pump at a time). On any other model every pixel takes the colour (one pixel at a time for Chase).",
+    "description": "Drives a fountain from one curve. Its value is a pump's level (0-100%) and its colour keyframes (the bar under the graph) the light's colour. All plays the curve on every pump at once; Chase plays it on one pump after another, each starting before the one before it has finished by Overlap % (0% is one pump at a time); Wipe plays it across the fountain seen from above. On any other model every pixel takes the colour (one pixel at a time for Chase).",
     "properties": [
         {
             "id": "Fountains_Type",
@@ -9,10 +9,11 @@
             "controlType": "choice",
             "options": [
                 "All",
-                "Chase"
+                "Chase",
+                "Wipe"
             ],
             "default": "All",
-            "description": "All: every pump plays the curve together. Chase: the curve plays on pump 1, then pump 2, and so on, each starting before the previous one finishes by Overlap % (0% is one pump at a time)."
+            "description": "All: every pump plays the curve together. Chase: the curve plays on pump 1, then pump 2, and so on, each starting before the previous one finishes by Overlap % (0% is one pump at a time). Wipe: like Chase, but it sweeps across the fountain seen from above, from pump 1 to the far side, the pumps level with each other going together (8 round a center: 1, 2+8, 3+center+7, 4+6, 5). On a group it sweeps across the members by where they are in the layout."
         },
         {
             "id": "Fountains_Curves",
@@ -37,7 +38,7 @@
             "divisor": 10,
             "min": 0,
             "max": 1000,
-            "description": "How many times the curve plays over the effect (All), or the whole run through the pumps does (Chase)."
+            "description": "How many times the curve plays over the effect (All), or the whole run through the pumps does (Chase, Wipe)."
         },
         {
             "id": "Fountains_Direction",
@@ -61,7 +62,7 @@
             "default": 0,
             "min": 0,
             "max": 64,
-            "description": "Start the run this many pumps along (it wraps round the pumps the effect covers)."
+            "description": "Start the run this many pumps along (it wraps round the pumps the effect covers). Wipe starts from that pump, skipping a center pump."
         },
         {
             "id": "Fountains_Overlap",
@@ -85,7 +86,7 @@
                 "Hold Both"
             ],
             "default": "Do not hold",
-            "description": "Chase: between a pump's turns, keep its pump at the level and/or its light in the colour its last turn ended on, instead of going off and dark."
+            "description": "Chase, Wipe: between a pump's turns, keep its pump at the level and/or its light in the colour its last turn ended on, instead of going off and dark."
         }
     ],
     "visibilityRules": [

@@ -39,7 +39,8 @@ FountainsEffect::~FountainsEffect() {
 namespace {
 // The pattern settings. `prefix` is "" for render settings and "E_" for an effect's own (as the grid reads them).
 struct Pattern {
-    bool chase = false;
+    bool chase = false; // Chase or Wipe: the units take turns
+    bool wipe = false;
     std::string direction = "Forward";
     float cycles = 1.0f;
     int pumpOffset = 0;
@@ -51,7 +52,8 @@ struct Pattern {
     Pattern(const SettingsMap& s, const std::string& prefix) {
         // "Sequential" (saved before Chase took it over) is a chase with no overlap
         const std::string type = s.Get(prefix + "CHOICE_Fountains_Type", "All");
-        chase = type == "Chase" || type == "Sequential";
+        wipe = type == "Wipe";
+        chase = wipe || type == "Chase" || type == "Sequential";
         direction = s.Get(prefix + "CHOICE_Fountains_Direction", "Forward");
         cycles = std::max(0.0f, s.GetFloat(prefix + "TEXTCTRL_Fountains_Cycles", 1.0f));
         pumpOffset = std::max(0, s.GetInt(prefix + "SLIDER_Fountains_PumpOffset", 0));
@@ -68,10 +70,13 @@ struct UnitTime {
     float colour = -1.0f;
 };
 
-// The order the units take their turn in.
-std::vector<int> TurnOrder(int units, const std::string& direction) {
+// A unit's place seen from above: x across, z toward the viewer.
+using Point = std::pair<float, float>;
+
+// The order a pass's steps take their turn in.
+std::vector<int> TurnOrder(int steps, const std::string& direction) {
     std::vector<int> fwd;
-    for (int i = 0; i < units; ++i) {
+    for (int i = 0; i < steps; ++i) {
         fwd.push_back(i);
     }
     std::vector<int> rev(fwd.rbegin(), fwd.rend());
@@ -80,7 +85,7 @@ std::vector<int> TurnOrder(int units, const std::string& direction) {
     }
     const bool bounce = direction == "Forward Bounce" || direction == "Reverse Bounce";
     std::vector<int> order = direction == "Reverse Bounce" ? rev : fwd;
-    if (bounce && units > 2) {
+    if (bounce && steps > 2) {
         // there and back, without playing either end twice in a row
         std::vector<int> back = direction == "Reverse Bounce" ? fwd : rev;
         order.insert(order.end(), back.begin() + 1, back.end() - 1);
@@ -88,9 +93,67 @@ std::vector<int> TurnOrder(int units, const std::string& direction) {
     return order;
 }
 
-// Where each of `units` units is in the curve at `position` through the effect: during its turn, how far through it;
-// between its turns, the end of the last one where the pattern holds it, otherwise off.
-std::vector<UnitTime> UnitTimes(const Pattern& p, int units, float position) {
+// The units in each step of a forward pass. Chase: one at a time, from the offset unit round. Wipe: across the layout
+// seen from above, from the offset unit (counting only units off the middle) to the far side, the units level with
+// each other across the line from the middle to it going together (8 round a center: 1, 2+8, 3+center+7, 4+6, 5).
+std::vector<std::vector<int>> PassSteps(const Pattern& p, int units, const std::vector<Point>& pos) {
+    std::vector<std::vector<int>> steps;
+    if (!p.wipe || (int)pos.size() != units) {
+        for (int i = 0; i < units; ++i) {
+            steps.push_back({ (i + p.pumpOffset) % units });
+        }
+        return steps;
+    }
+    float cx = 0.0f, cz = 0.0f;
+    for (const auto& [x, z] : pos) {
+        cx += x;
+        cz += z;
+    }
+    cx /= units;
+    cz /= units;
+    float radius = 0.0f;
+    for (const auto& [x, z] : pos) {
+        radius = std::max(radius, std::hypot(x - cx, z - cz));
+    }
+    // positions placed by hand are never exact: within 5% of the layout's radius counts as level / in the middle
+    const float tol = radius * 0.05f;
+    std::vector<int> around;
+    for (int u = 0; u < units; ++u) {
+        if (std::hypot(pos[u].first - cx, pos[u].second - cz) > tol) {
+            around.push_back(u);
+        }
+    }
+    if (around.empty()) {
+        std::vector<int> all;
+        for (int u = 0; u < units; ++u) {
+            all.push_back(u);
+        }
+        steps.push_back(all);
+        return steps;
+    }
+    const int start = around[p.pumpOffset % around.size()];
+    const float ax = pos[start].first - cx;
+    const float az = pos[start].second - cz;
+    const float al = std::hypot(ax, az);
+    std::vector<std::pair<float, int>> along; // how far toward the start unit each unit is
+    for (int u = 0; u < units; ++u) {
+        along.emplace_back(((pos[u].first - cx) * ax + (pos[u].second - cz) * az) / al, u);
+    }
+    std::stable_sort(along.begin(), along.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    float stepAt = 0.0f;
+    for (const auto& [d, u] : along) {
+        if (steps.empty() || stepAt - d > tol) {
+            steps.emplace_back();
+            stepAt = d;
+        }
+        steps.back().push_back(u);
+    }
+    return steps;
+}
+
+// Where each of `units` units (at `pos`, for a wipe) is in the curve at `position` through the effect: during its
+// turn, how far through it; between its turns, the end of the last one where the pattern holds it, otherwise off.
+std::vector<UnitTime> UnitTimes(const Pattern& p, int units, const std::vector<Point>& pos, float position) {
     // how far through the current pass (All); the very end of the effect is the end of the last pass, not a restart
     auto loop = [](float t) {
         const float u = t - std::floor(t);
@@ -105,10 +168,11 @@ std::vector<UnitTime> UnitTimes(const Pattern& p, int units, float position) {
         std::fill(local.begin(), local.end(), UnitTime{ x, x });
         return local;
     }
-    const std::vector<int> order = TurnOrder(units, p.direction);
+    const std::vector<std::vector<int>> steps = PassSteps(p, units, pos);
+    const std::vector<int> order = TurnOrder((int)steps.size(), p.direction);
     const int turns = (int)order.size();
     // a pass is `turns` steps, one turn starting each step and lasting `len`: longer than a step by the overlap (none:
-    // one pump at a time). The turns run on round the loop, so the first pump starts its next turn on time even while
+    // one step at a time). The turns run on round the loop, so the first pump starts its next turn on time even while
     // the last ones are still finishing, and a turn still going when the effect ends is cut off there.
     const float step = 1.0f / turns;
     const float len = step / (1.0f - p.overlap);
@@ -124,17 +188,18 @@ std::vector<UnitTime> UnitTimes(const Pattern& p, int units, float position) {
             continue;
         }
         const float start = std::floor(t - offset) + offset;
-        const int unit = (order[turn] + p.pumpOffset) % units;
-        if (start < latest[unit]) {
-            continue; // a more recent turn of the same unit (bouncing) has it
-        }
-        latest[unit] = start;
-        const float l = (t - start) / len;
-        if (l < 1.0f) {
-            local[unit] = UnitTime{ l, l };
-        } else {
-            // the turn is over: the gap until the next one (none before a unit's first turn)
-            local[unit] = UnitTime{ p.holdPump ? 1.0f : -1.0f, p.holdLights ? 1.0f : -1.0f };
+        for (const int unit : steps[order[turn]]) {
+            if (start < latest[unit]) {
+                continue; // a more recent turn of the same unit (bouncing) has it
+            }
+            latest[unit] = start;
+            const float l = (t - start) / len;
+            if (l < 1.0f) {
+                local[unit] = UnitTime{ l, l };
+            } else {
+                // the turn is over: the gap until the next one (none before a unit's first turn)
+                local[unit] = UnitTime{ p.holdPump ? 1.0f : -1.0f, p.holdLights ? 1.0f : -1.0f };
+            }
         }
     }
     return local;
@@ -156,12 +221,49 @@ std::map<uint32_t, int> GroupMembers(const Model* m) {
     return members;
 }
 
+// Where a model is in the layout seen from above (a group: the middle of its models).
+Point TopCenter(const Model* m) {
+    if (const ModelGroup* g = dynamic_cast<const ModelGroup*>(m); g != nullptr) {
+        const auto flat = g->GetFlatModels();
+        Point c{ 0.0f, 0.0f };
+        int n = 0;
+        for (const auto* fm : flat) {
+            if (fm != nullptr && dynamic_cast<const ModelGroup*>(fm) == nullptr) {
+                c.first += fm->GetModelScreenLocation().GetHcenterPos();
+                c.second += fm->GetModelScreenLocation().GetDcenterPos();
+                ++n;
+            }
+        }
+        if (n > 0) {
+            c.first /= n;
+            c.second /= n;
+        }
+        return c;
+    }
+    return { m->GetModelScreenLocation().GetHcenterPos(), m->GetModelScreenLocation().GetDcenterPos() };
+}
+
+// For a group: where each member (by its place in the group) is seen from above. Empty for anything else.
+std::vector<Point> MemberPositions(const Model* m) {
+    std::vector<Point> pos;
+    const ModelGroup* g = dynamic_cast<const ModelGroup*>(m);
+    if (g == nullptr) {
+        return pos;
+    }
+    for (const auto* member : g->ActiveModels()) {
+        pos.push_back(TopCenter(member));
+    }
+    return pos;
+}
+
 // The units taking turns in a buffer's nodes, numbered from 0: on a group, each member (with all its pumps and lights)
 // in the group's order; otherwise each pump (with its light) of a fountain, or each node of anything else, in the order
-// the nodes list them. unitOf / kindOf (1 pump, 2 light or other model, 0 untouched) per node. hasLights / hasPumps:
-// whether any node takes a colour / a pump level.
-int FindUnits(const std::vector<NodeBaseClassPtr>& nodes, const std::map<uint32_t, int>& members, std::vector<int>* unitOf,
-              std::vector<int>* kindOf, bool* hasLights = nullptr, bool* hasPumps = nullptr) {
+// the nodes list them. unitOf / kindOf (1 pump, 2 light or other model, 0 untouched) per node. unitPos: each unit seen
+// from above (a member where it is in the layout, a pump where it is in its pool, any other node in a line).
+// hasLights / hasPumps: whether any node takes a colour / a pump level.
+int FindUnits(const std::vector<NodeBaseClassPtr>& nodes, const std::map<uint32_t, int>& members,
+              const std::vector<Point>& memberPos, std::vector<int>* unitOf, std::vector<int>* kindOf,
+              std::vector<Point>* unitPos, bool* hasLights = nullptr, bool* hasPumps = nullptr) {
     if (hasLights != nullptr) {
         *hasLights = false;
     }
@@ -172,6 +274,8 @@ int FindUnits(const std::vector<NodeBaseClassPtr>& nodes, const std::map<uint32_
     std::vector<std::pair<int, int>> keys(nodes.size(), { -1, -1 });
     std::vector<int> kinds(nodes.size(), 0);
     std::map<std::pair<const Model*, int>, int> seen;
+    std::map<std::pair<int, int>, Point> keyPos;
+    std::map<const DmxFountain*, std::vector<Point>> layouts;
     for (int n = 0; n < (int)nodes.size(); ++n) {
         const NodeBaseClass* node = nodes[n].get();
         if (node == nullptr) {
@@ -185,10 +289,26 @@ int FindUnits(const std::vector<NodeBaseClassPtr>& nodes, const std::map<uint32_
         kinds[n] = kind;
         if (auto it = members.find(node->ActChan); it != members.end()) {
             keys[n] = { 0, it->second };
+            if (unitPos != nullptr) {
+                keyPos.try_emplace(keys[n], it->second < (int)memberPos.size() ? memberPos[it->second] : Point{ 0.0f, 0.0f });
+            }
         } else {
             const int pump = f != nullptr ? f->ChannelPump(*node) : n;
             auto [s, added] = seen.try_emplace(std::make_pair(node->model, pump), (int)seen.size());
             keys[n] = { 1, s->second };
+            if (unitPos != nullptr && added) {
+                Point p{ (float)s->second, 0.0f };
+                if (f != nullptr) {
+                    auto [l, fresh] = layouts.try_emplace(f);
+                    if (fresh) {
+                        l->second = f->GetPumpLayout();
+                    }
+                    if (pump >= 0 && pump < (int)l->second.size()) {
+                        p = l->second[pump];
+                    }
+                }
+                keyPos[keys[n]] = p;
+            }
         }
         if (hasLights != nullptr && kind == 2) {
             *hasLights = true;
@@ -213,6 +333,12 @@ int FindUnits(const std::vector<NodeBaseClassPtr>& nodes, const std::map<uint32_
     }
     if (kindOf != nullptr) {
         kindOf->assign(nodes.size(), 0);
+    }
+    if (unitPos != nullptr) {
+        unitPos->assign(count, Point{ 0.0f, 0.0f });
+        for (const auto& [k, u] : units) {
+            (*unitPos)[u] = keyPos[k];
+        }
     }
     for (int n = 0; n < (int)nodes.size(); ++n) {
         if (keys[n].first < 0) {
@@ -240,9 +366,12 @@ bool LoadCurve(const SettingsMap& s, const std::string& prefix, ValueCurve& vc) 
     return vc.IsActive();
 }
 
-// The units of the row an effect sits on (at least 1), and whether the row has lights and pumps (with no model: one
-// unit, lights, no pumps).
-int RowUnits(const Effect* e, bool* hasLights, bool* hasPumps) {
+// The units of the row an effect sits on (at least 1), where they are seen from above, and whether the row has lights
+// and pumps (with no model: one unit, lights, no pumps).
+int RowUnits(const Effect* e, std::vector<Point>* pos, bool* hasLights, bool* hasPumps) {
+    if (pos != nullptr) {
+        pos->clear();
+    }
     if (hasLights != nullptr) {
         *hasLights = true;
     }
@@ -259,7 +388,7 @@ int RowUnits(const Effect* e, bool* hasLights, bool* hasPumps) {
     std::vector<NodeBaseClassPtr> nodes;
     int w = 0, h = 0;
     m->InitRenderBufferNodes("Default", "2D", "None", nodes, w, h, 0);
-    return std::max(1, FindUnits(nodes, GroupMembers(m), nullptr, nullptr, hasLights, hasPumps));
+    return std::max(1, FindUnits(nodes, GroupMembers(m), MemberPositions(m), nullptr, nullptr, pos, hasLights, hasPumps));
 }
 }
 
@@ -274,12 +403,15 @@ bool FountainsEffect::GetInlineEditCurveSpan(const Effect* e, float& start, floa
         return true;
     }
     // the first pump's first turn (see UnitTimes)
-    const int units = RowUnits(e, nullptr, nullptr);
-    const std::vector<int> order = TurnOrder(units, p.direction);
+    std::vector<Point> pos;
+    const int units = RowUnits(e, &pos, nullptr, nullptr);
+    const std::vector<std::vector<int>> steps = PassSteps(p, units, pos);
+    const std::vector<int> order = TurnOrder((int)steps.size(), p.direction);
     const float step = 1.0f / order.size();
     const float len = step / (1.0f - p.overlap);
     for (int turn = 0; turn < (int)order.size(); ++turn) {
-        if ((order[turn] + p.pumpOffset) % units == 0) {
+        const auto& units0 = steps[order[turn]];
+        if (std::find(units0.begin(), units0.end(), 0) != units0.end()) {
             start = turn * step / p.cycles;
             scale = len / p.cycles;
             return start < 1.0f;
@@ -296,11 +428,14 @@ void FountainsEffect::Render(Effect* effect, const SettingsMap& settings, Render
 
     const auto& nodes = buffer.GetNodes();
     std::vector<int> unitOf, kindOf;
-    const int unitCount = FindUnits(nodes, GroupMembers(buffer.GetModel()), &unitOf, &kindOf);
+    std::vector<Point> unitPos;
+    const Model* model = buffer.GetModel();
+    const int unitCount = FindUnits(nodes, GroupMembers(model), pattern.wipe ? MemberPositions(model) : std::vector<Point>(),
+                                    &unitOf, &kindOf, &unitPos);
     if (unitCount == 0) {
         return;
     }
-    const std::vector<UnitTime> local = UnitTimes(pattern, unitCount, buffer.GetEffectTimeIntervalPosition());
+    const std::vector<UnitTime> local = UnitTimes(pattern, unitCount, unitPos, buffer.GetEffectTimeIntervalPosition());
 
     // off (not its turn, and not held): pump off, light dark
     std::vector<xlColor> pumpColour(unitCount, xlBLACK);
@@ -344,7 +479,8 @@ int FountainsEffect::DrawEffectBackground(const Effect* e, int x1, int y1, int x
     // the row's pumps (a chase's timing depends on how many) and whether it has lights and pumps
     bool hasLights = true;
     bool hasPumps = false;
-    const int units = RowUnits(e, &hasLights, &hasPumps);
+    std::vector<Point> pos;
+    const int units = RowUnits(e, &pos, &hasLights, &hasPumps);
     const bool showColour = hasCurve && vc.HasColorKeys() && hasLights;
 
     const int width = x2 - x1;
@@ -355,8 +491,8 @@ int FountainsEffect::DrawEffectBackground(const Effect* e, int x1, int y1, int x
     const long startMS = e->GetStartTimeMS();
     const long endMS = e->GetEndTimeMS();
     // the first pump at `p` through the effect: where its level and its light's colour are in the curve, or -1 for off
-    auto timeAt = [&](float p) { return UnitTimes(pattern, units, p)[0].level; };
-    auto colourTimeAt = [&](float p) { return UnitTimes(pattern, units, p)[0].colour; };
+    auto timeAt = [&](float p) { return UnitTimes(pattern, units, pos, p)[0].level; };
+    auto colourTimeAt = [&](float p) { return UnitTimes(pattern, units, pos, p)[0].colour; };
     auto levelAt = [&](float t) {
         if (t < 0.0f) {
             return 0.0f;
