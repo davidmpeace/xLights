@@ -2820,7 +2820,9 @@ void PixelBufferClass::GetColors(unsigned char* fdata, const std::vector<bool>& 
             // per-node indirect call; buffers are homogeneous so the type
             // check is a perfectly-predicted branch.
             const std::type_info& baseTI = typeid(NodeBaseClass);
+            size_t idx = 0;
             for (auto& n : layers[0]->buffer.Nodes) {
+                if (idx < outputSkip.size() && outputSkip[idx++]) continue;
                 if (n == nullptr) continue;
                 size_t start = n->ActChan;
                 // Mirror SetColors: never write past fdata. A stale ActChan
@@ -2844,7 +2846,9 @@ void PixelBufferClass::GetColors(unsigned char* fdata, const std::vector<bool>& 
                 }
             }
         } else {
+            size_t idx = 0;
             for (auto& n : layers[0]->buffer.Nodes) {
+                if (idx < outputSkip.size() && outputSkip[idx++]) continue;
                 if (n == nullptr) continue;
                 size_t start = n->ActChan;
                 if (start >= numChannels) continue;
@@ -3391,6 +3395,30 @@ void PixelBufferClass::CalcOutput(int EffectPeriod, const std::vector<bool>& val
     bool channelFiltered = false;
     for (int ii = 0; ii < numLayers && !channelFiltered; ++ii) {
         channelFiltered = validLayers[ii] && !layers[ii]->channelExclude.empty();
+    }
+    // the nodes every playing layer is kept off are left as they are in the output, so another row's
+    // effect on them (or a lower layer of a canvas) is not overwritten with black
+    outputSkip.clear();
+    if (channelFiltered && !saveToPixels) {
+        const size_t nodes = layers[0]->buffer.Nodes.size();
+        std::vector<uint8_t> covered(nodes, 0);
+        bool all = false;
+        for (size_t ii = 0; ii < validLayers.size() && ii < layers.size() && !all; ++ii) {
+            if (!validLayers[ii]) {
+                continue;
+            }
+            const auto& exclude = layers[ii]->channelExclude;
+            all = exclude.empty();
+            for (size_t n = 0; n < nodes && !all; ++n) {
+                covered[n] |= (n >= exclude.size() || !exclude[n]) ? 1 : 0;
+            }
+        }
+        if (!all) {
+            outputSkip.resize(nodes);
+            for (size_t n = 0; n < nodes; ++n) {
+                outputSkip[n] = covered[n] ? 0 : 1;
+            }
+        }
     }
     if (noGpuBlend || channelFiltered || !GPURenderUtils::BlendLayers(this, EffectPeriod, validLayers, saveLayer, saveToPixels)) {
         for (int ii = (numLayers - 1); ii >= 0; --ii) {

@@ -345,6 +345,7 @@ private:
     int numLayers = 0;
     std::vector<LayerInfo*> layers;
     std::vector<uint16_t> sparklesVector;
+    std::vector<uint8_t> outputSkip; // per node: GetColors leaves it alone (CalcOutput: every playing layer is kept off it)
     std::vector<uint32_t> blendDataBuffer;
     uint16_t *sparkles = nullptr;
     int frameTimeInMs = 50;

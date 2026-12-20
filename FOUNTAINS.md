@@ -253,8 +253,11 @@ submodel, a group of them…), the Layer Blending panel shows **Fountain:** to t
 | Pumps Only | `T_CHOICE_FountainChannels=Pumps Only` | Only the pump channels |
 | Lights Only | `T_CHOICE_FountainChannels=Lights Only` | Only the light channels |
 
-- The channels it doesn't drive are **transparent for that layer**, so the layers below show there (or they're off).
+- The channels it doesn't drive are **transparent for that layer**, so the layers below show there.
   With this, one row can carry a water effect on one layer and a colour effect on another, without submodels.
+- When **no** playing layer on the row drives a channel, the row doesn't write it at all, so whatever another
+  row (a group or submodel holding the same fountain) puts there shows through instead of being blacked out
+  (`PixelBufferClass::outputSkip`).
 - It works per channel at blend time, so it works with every buffer style, including Per Preview where a pump
   and its light share a cell.
 - On a row without both kinds the choice is hidden and any saved value is ignored.
