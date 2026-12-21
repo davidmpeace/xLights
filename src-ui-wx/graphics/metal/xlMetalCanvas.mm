@@ -23,10 +23,8 @@ END_EVENT_TABLE()
 
 class MSAATextureInfo {
 public:
-    MSAATextureInfo(xlMetalCanvas *c) : canvas(c) {
-        CAMetalLayer *layer = (CAMetalLayer *)[c->getMTKView() layer];
-        width = [layer drawableSize].width;
-        height = [layer drawableSize].height;
+    // sized to the render target, which is not the view's drawable when rendering offscreen (video export)
+    MSAATextureInfo(xlMetalCanvas *c, int w, int h) : width(w), height(h), canvas(c) {
     }
     
     bool supportsMemoryless() {
@@ -78,10 +76,8 @@ public:
 
 class DepthTextureInfo {
 public:
-    DepthTextureInfo(xlMetalCanvas *c) : canvas(c) {
-        CAMetalLayer *layer = (CAMetalLayer *)[c->getMTKView() layer];
-        width = [layer drawableSize].width;
-        height = [layer drawableSize].height;
+    // sized to the render target, which is not the view's drawable when rendering offscreen (video export)
+    DepthTextureInfo(xlMetalCanvas *c, int w, int h) : width(w), height(h), canvas(c) {
     }
 
     bool supportsMemoryless() {
@@ -318,7 +314,7 @@ id<MTLTexture> xlMetalCanvas::getMSAATexture(int w, int h) {
         }
     }
     if (msaaTextures[curMSAATexture] == nullptr) {
-        msaaTextures[curMSAATexture] = new MSAATextureInfo(this);
+        msaaTextures[curMSAATexture] = new MSAATextureInfo(this, w, h);
     }
     return msaaTextures[curMSAATexture]->getMSAATexture();
 }
@@ -334,7 +330,7 @@ id<MTLTexture> xlMetalCanvas::getDepthTexture(int w, int h) {
         }
     }
     if (depthTextures[curDepthTexture] == nullptr) {
-        depthTextures[curDepthTexture] = new DepthTextureInfo(this);
+        depthTextures[curDepthTexture] = new DepthTextureInfo(this, w, h);
     }
     return depthTextures[curDepthTexture]->getDepthTexture();
 }
